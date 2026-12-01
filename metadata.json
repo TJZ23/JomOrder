@@ -1,0 +1,6 @@
+{
+  "name": "JomOrder",
+  "description": "Malaysian community and campus micro-commerce platform with zero-chaos WhatsApp ordering and DuitNow QR checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
