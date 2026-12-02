@@ -1,16 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRANSLATIONS } from '../data/i18n';
+import {
+  TRANSLATIONS,
+  translateOrderStatus,
+  translateStoreCategory,
+  translateVendorType,
+  translateWeekday,
+} from '../data/i18n';
 import {
   adjustProductStock,
   aggregateWeeklySales,
   buildTelegramChannelText,
   buildWhatsAppBroadcastText,
   buildWhatsAppUrl,
+  computeCampusLeaderboard,
   computeCartSummary,
   computeDynamicQueueEta,
   computePrepSheet,
   computeSellerMetrics,
+  computeStoreDailyBreakdown,
+  evaluateBuyerBadges,
+  evaluateSellerBadges,
   extractBankAccountNumber,
   filterSellerOrders,
   filterStores,
@@ -19,14 +29,17 @@ import {
   generateAiReceiptReport,
   generateOrdersCsv,
   generatePickupPin,
+  getStoreWeeklyChartPoints,
   isMalaysianStudentEmail,
   lookupOrdersByPinOrPhone,
   placeOrderTransition,
+  resolveStoreDisplayedBadge,
+  resolveUserDisplayedBadge,
   slugifyStoreName,
   suggestProductDetails,
   updateOrderStatusTransition,
 } from './commerce';
-import type { Order, Product, Store } from '../types/jomorder';
+import type { Order, Product, Store, UserProfile } from '../types/jomorder';
 
 const sampleStore: Store = {
   id: 1,
@@ -97,6 +110,13 @@ test('tri-lingual i18n dictionary maintains 100% key parity across EN, BM, and Z
     assert.ok(TRANSLATIONS.bm[key as keyof typeof TRANSLATIONS.bm].length > 0);
     assert.ok(TRANSLATIONS.zh[key as keyof typeof TRANSLATIONS.zh].length > 0);
   }
+
+  assert.equal(translateOrderStatus('zh', 'Preparing'), '正在制作中');
+  assert.equal(translateOrderStatus('bm', 'Ready for Pickup'), 'Sedia Diambil');
+  assert.equal(translateStoreCategory('zh', 'Campus Bites & Bakes'), '校园美食与烘焙');
+  assert.equal(translateVendorType('bm', 'Student Merchant'), 'Usahawan Pelajar');
+  assert.equal(translateWeekday('zh', 'Fri', true), '五');
+  assert.equal(translateWeekday('bm', 'Mon', false), 'Isn');
 });
 
 test('formatRM, student email check, and slugify work cleanly', () => {
@@ -326,7 +346,6 @@ test('campus pickup spots always default to the seller university and prevent cr
   const utarSpots = getCampusDefaultPickupSpots('Universiti Tunku Abdul Rahman (UTAR)');
   assert.equal(utarSpots[0], 'UTAR KB Block Lobby');
 
-  // Empty locations fall back to seller campus defaults
   assert.deepEqual(
     resolveStorePickupLocations({
       campus: 'Universiti Sains Malaysia (USM)',
@@ -335,7 +354,6 @@ test('campus pickup spots always default to the seller university and prevent cr
     getCampusDefaultPickupSpots('Universiti Sains Malaysia (USM)')
   );
 
-  // If a UTAR store accidentally had UM default spots, resolve to UTAR spots
   assert.deepEqual(
     resolveStorePickupLocations({
       campus: 'Universiti Tunku Abdul Rahman (UTAR)',
@@ -344,7 +362,6 @@ test('campus pickup spots always default to the seller university and prevent cr
     getCampusDefaultPickupSpots('Universiti Tunku Abdul Rahman (UTAR)')
   );
 
-  // Custom seller-entered spot for their campus is preserved
   assert.deepEqual(
     resolveStorePickupLocations({
       campus: 'Universiti Malaya (UM)',
@@ -352,4 +369,147 @@ test('campus pickup spots always default to the seller university and prevent cr
     }),
     ['KK12 Cafe Entrance']
   );
+});
+
+test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors, and queue orders', () => {
+  const uitmStore: Store = {
+    ...sampleStore,
+    id: 2,
+    owner_id: 'user-salmah',
+    store_name: 'Mak Cik Salmah',
+    campus: 'Universiti Teknologi MARA (UiTM)',
+    weekly_sales: [
+      { day: 'Mon', amount_rm: 300 },
+      { day: 'Fri', amount_rm: 1800 },
+    ],
+  };
+
+  const orders: Order[] = [
+    {
+      id: 101,
+      pickup_pin: '4821',
+      store_id: 1,
+      store_name: sampleStore.store_name,
+      buyer_id: 'user-ali',
+      buyer_name: 'Ali Ahmad',
+      buyer_phone: '60112233445',
+      pickup_spot: '7th College Block B Foyer',
+      queue_number: 1,
+      estimated_pickup_time: 'In 6 mins',
+      items: [{ product_id: 101, name: 'Matcha', qty: 1, price: 7.5 }],
+      total_price: 7.5,
+      payment_proof_url: 'proof',
+      status: 'Preparing',
+      completed_by: null,
+      created_at: '2026-12-01T08:00:00Z',
+    },
+  ];
+
+  const leaderboard = computeCampusLeaderboard(
+    [sampleStore, uitmStore],
+    orders,
+    ['Universiti Malaya (UM)', 'Universiti Teknologi MARA (UiTM)', 'Universiti Sains Malaysia (USM)']
+  );
+
+  assert.equal(leaderboard[0].short_name, 'UiTM');
+  assert.equal(leaderboard[0].weekly_gmv_rm, 2100);
+  assert.equal(leaderboard[1].short_name, 'UM');
+  assert.equal(leaderboard[1].active_queue_orders, 1);
+  assert.equal(leaderboard[2].short_name, 'USM');
+  assert.equal(leaderboard[2].active_vendors, 0);
+});
+
+test('achievement title badges unlock based on order/RM milestones and respect show_badge toggle', () => {
+  const buyerOrders: Order[] = [
+    {
+      id: 101,
+      pickup_pin: '4821',
+      store_id: 1,
+      store_name: sampleStore.store_name,
+      buyer_id: 'user-ali',
+      buyer_name: 'Ali Ahmad',
+      buyer_phone: '60112233445',
+      pickup_spot: '7th College Block B Foyer',
+      queue_number: 1,
+      estimated_pickup_time: 'In 6 mins',
+      items: [{ product_id: 101, name: 'Matcha', qty: 3, price: 15 }],
+      total_price: 45,
+      payment_proof_url: 'proof',
+      status: 'Completed',
+      completed_by: 'buyer',
+      created_at: '2026-12-01T08:00:00Z',
+    },
+  ];
+
+  const buyerBadges = evaluateBuyerBadges('user-ali', buyerOrders);
+  assert.equal(buyerBadges.find((b) => b.id === 'first_pickup')?.unlocked, true);
+  assert.equal(buyerBadges.find((b) => b.id === 'regular_foodie')?.unlocked, true); // RM 45 >= 35
+  assert.equal(buyerBadges.find((b) => b.id === 'campus_vip')?.unlocked, false);
+
+  const sellerBadges = evaluateSellerBadges(sampleStore, buyerOrders);
+  // sampleStore weekly_sales sum = 1675 -> unlocks rising_booth, crowd_favorite, top_campus_earner
+  assert.equal(sellerBadges.find((b) => b.id === 'top_campus_earner')?.unlocked, true);
+  assert.equal(sellerBadges.find((b) => b.id === 'cottage_champion')?.unlocked, false);
+
+  // Storefront badge toggle & equipped badge selection
+  assert.equal(resolveStoreDisplayedBadge(sampleStore, buyerOrders)?.id, 'top_campus_earner');
+  assert.equal(
+    resolveStoreDisplayedBadge({ ...sampleStore, equipped_badge_id: 'crowd_favorite' }, buyerOrders)?.id,
+    'crowd_favorite'
+  );
+  assert.equal(resolveStoreDisplayedBadge({ ...sampleStore, show_badge: false }, buyerOrders), null);
+
+  // User badge toggle & equipped badge selection
+  const aliUser: UserProfile = {
+    id: 'user-ali',
+    email: 'ali@student.um.edu.my',
+    full_name: 'Ali Ahmad',
+    phone: '60112233445',
+    role: 'buyer',
+    campus: 'Universiti Malaya (UM)',
+    is_verified: true,
+    is_student: true,
+    equipped_badge_id: 'first_pickup',
+    show_badge: true,
+    created_at: '2026-11-20T14:15:00.000Z',
+  };
+  assert.equal(resolveUserDisplayedBadge(aliUser, [sampleStore], buyerOrders)?.id, 'first_pickup');
+  assert.equal(
+    resolveUserDisplayedBadge({ ...aliUser, show_badge: false }, [sampleStore], buyerOrders),
+    null
+  );
+});
+
+test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live orders and daily order entries', () => {
+  // 2026-12-01 is Tuesday ('Tue')
+  const liveTueOrder: Order = {
+    id: 101,
+    pickup_pin: '4821',
+    store_id: 1,
+    store_name: sampleStore.store_name,
+    buyer_id: 'user-ali',
+    buyer_name: 'Ali Ahmad',
+    buyer_phone: '60112233445',
+    pickup_spot: '7th College Block B Foyer',
+    queue_number: 1,
+    estimated_pickup_time: 'In 6 mins',
+    items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 2, price: 7.5 }],
+    total_price: 15.0,
+    payment_proof_url: 'proof',
+    status: 'Preparing',
+    completed_by: null,
+    created_at: '2026-12-01T08:10:00.000Z',
+  };
+
+  const tueBreakdown = computeStoreDailyBreakdown(sampleStore, [liveTueOrder], sampleProducts, 'Tue');
+  assert.equal(tueBreakdown.day, 'Tue');
+  assert.equal(tueBreakdown.total_rm, 210);
+  assert.ok(tueBreakdown.orders.some((o) => o.is_live_order && o.pickup_pin === '4821'));
+  assert.ok(tueBreakdown.orders_count >= 2);
+  assert.ok(tueBreakdown.units_sold >= 2);
+
+  const chartPoints = getStoreWeeklyChartPoints(sampleStore, [liveTueOrder], sampleProducts);
+  assert.equal(chartPoints.length, 7);
+  assert.equal(chartPoints.find((p) => p.day === 'Fri')?.amount_rm, 420);
+  assert.ok((chartPoints.find((p) => p.day === 'Fri')?.orders_count ?? 0) > 0);
 });

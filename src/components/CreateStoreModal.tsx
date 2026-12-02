@@ -1,13 +1,15 @@
 import { AlertCircle, Sparkles, Store as StoreIcon, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getTranslation, translateStoreCategory, translateVendorType } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
-import type { Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
+import type { Language, Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
 import { getCampusDefaultPickupSpots } from '../utils/commerce';
 
 interface CreateStoreModalProps {
   isOpen: boolean;
   currentUser: UserProfile | null;
+  language: Language;
   onClose: () => void;
   onCreateStore: (input: {
     store_name: string;
@@ -37,10 +39,12 @@ const CATEGORIES: StoreCategory[] = [
 export function CreateStoreModal({
   isOpen,
   currentUser,
+  language,
   onClose,
   onCreateStore,
   onRequireAuth,
 }: CreateStoreModalProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const initialCampus = currentUser?.campus || MALAYSIAN_UNIVERSITIES[0];
   const [storeName, setStoreName] = useState('');
   const [campus, setCampus] = useState<string>(initialCampus);
@@ -101,7 +105,7 @@ export function CreateStoreModal({
     }
 
     if (!storeName.trim()) {
-      setError('Please enter your Vendor Shop name.');
+      setError(t('createStoreErrName'));
       return;
     }
 
@@ -111,7 +115,7 @@ export function CreateStoreModal({
       .filter(Boolean);
 
     if (pickupLocations.length === 0) {
-      setError('Please enter at least one campus self-pickup spot.');
+      setError(t('createStoreErrSpot'));
       return;
     }
 
@@ -123,9 +127,8 @@ export function CreateStoreModal({
       vendor_type: vendorType,
       category,
       seller_phone: sellerPhone,
-      tagline: tagline.trim() || 'Direct campus self-pickup with instant DuitNow QR checkout.',
-      announcement:
-        announcement.trim() || 'Self-pickup queue is open! Order below and collect with your PIN.',
+      tagline: tagline.trim() || t('createStoreSub'),
+      announcement: announcement.trim() || t('statusSelfPickupOpen'),
       pickup_locations: pickupLocations,
       base_prep_time_minutes: parsedPrep,
       bank_details: bankDetails,
@@ -141,7 +144,7 @@ export function CreateStoreModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Launch Self-Pickup Vendor Shop"
+      aria-label={t('createStoreTitle')}
       onClick={onClose}
     >
       <div
@@ -155,18 +158,16 @@ export function CreateStoreModal({
             </div>
             <div>
               <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                Launch Your Self-Pickup Shop
+                {t('createStoreTitle')}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Strictly self-pickup · Zero delivery markup · Live Queue ETA
-              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t('createStoreSub')}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close launch shop modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -175,7 +176,7 @@ export function CreateStoreModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {!currentUser && (
             <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-950 dark:text-amber-200 flex items-center justify-between gap-3">
-              <span>Sign in with your account or switch to a demo merchant to publish.</span>
+              <span>{t('createStoreGuestHint')}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -184,7 +185,7 @@ export function CreateStoreModal({
                 }}
                 className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-lg shrink-0"
               >
-                Sign In
+                {t('signInTab')}
               </button>
             </div>
           )}
@@ -199,21 +200,21 @@ export function CreateStoreModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label htmlFor="create-store-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Vendor Shop Name
+                {t('vendorShopNameLabel')}
               </label>
               <input
                 id="create-store-name"
                 type="text"
                 value={storeName}
                 onChange={(e) => setStoreName(e.target.value)}
-                placeholder="e.g., Aina's Matcha & Cookies"
+                placeholder={t('createStoreNamePlaceholder')}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
             <div>
               <label htmlFor="create-store-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                University Campus
+                {t('universityCampusLabel')}
               </label>
               <select
                 id="create-store-campus"
@@ -237,7 +238,7 @@ export function CreateStoreModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label htmlFor="create-store-vtype" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Vendor Type
+                {t('vendorTypeLabel')}
               </label>
               <select
                 id="create-store-vtype"
@@ -245,16 +246,16 @@ export function CreateStoreModal({
                 onChange={(e) => setVendorType(e.target.value as VendorType)}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
-                <option value="Student Merchant">Student Merchant</option>
+                <option value="Student Merchant">{translateVendorType(language, 'Student Merchant')}</option>
                 <option value="Campus Partner / Cottage Business">
-                  Campus Partner / Cottage Business
+                  {translateVendorType(language, 'Campus Partner / Cottage Business')}
                 </option>
               </select>
             </div>
 
             <div>
               <label htmlFor="create-store-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Category
+                {t('categoryLabel')}
               </label>
               <select
                 id="create-store-category"
@@ -264,7 +265,7 @@ export function CreateStoreModal({
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {translateStoreCategory(language, cat)}
                   </option>
                 ))}
               </select>
@@ -274,7 +275,7 @@ export function CreateStoreModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label htmlFor="create-store-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                WhatsApp Number
+                {t('buyerPhoneLabel')}
               </label>
               <input
                 id="create-store-phone"
@@ -288,7 +289,7 @@ export function CreateStoreModal({
 
             <div>
               <label htmlFor="create-store-prep" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Base Prep Time (minutes)
+                {t('basePrepMinsLabel')}
               </label>
               <input
                 id="create-store-prep"
@@ -304,35 +305,35 @@ export function CreateStoreModal({
 
           <div>
             <label htmlFor="create-store-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Short Tagline
+              {t('createStoreShortTaglineLabel')}
             </label>
             <input
               id="create-store-tagline"
               type="text"
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g., Fresh karipap pusing & iced matcha for campus pickup"
+              placeholder={t('createStoreTaglinePlaceholder')}
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
           <div>
             <label htmlFor="create-store-announcement" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Pickup Banner Announcement
+              {t('createStoreBannerLabel')}
             </label>
             <input
               id="create-store-announcement"
               type="text"
               value={announcement}
               onChange={(e) => setAnnouncement(e.target.value)}
-              placeholder="e.g., Booth open until 6:00 PM at Main Gate!"
+              placeholder={t('createStoreAnnouncePlaceholder')}
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
           <div>
             <label htmlFor="create-store-pickups" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Campus Self-Pickup Spots (comma-separated)
+              {t('pickupSpotsCsvLabel')}
             </label>
             <input
               id="create-store-pickups"
@@ -346,7 +347,7 @@ export function CreateStoreModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="create-store-bank" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Bank Info
+                {t('createStoreBankLabel')}
               </label>
               <input
                 id="create-store-bank"
@@ -358,7 +359,7 @@ export function CreateStoreModal({
             </div>
             <div>
               <label htmlFor="create-store-ig" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Instagram (opt.)
+                {t('createStoreIgOpt')}
               </label>
               <input
                 id="create-store-ig"
@@ -371,7 +372,7 @@ export function CreateStoreModal({
             </div>
             <div>
               <label htmlFor="create-store-tg" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Telegram (opt.)
+                {t('createStoreTgOpt')}
               </label>
               <input
                 id="create-store-tg"
@@ -386,12 +387,12 @@ export function CreateStoreModal({
 
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-600 dark:text-slate-300">
-              <div className="font-bold text-slate-800 dark:text-white">DuitNow QR Code</div>
-              <div>Upload your own or auto-generate a Malaysian DuitNow QR.</div>
+              <div className="font-bold text-slate-800 dark:text-white">{t('createStoreQrTitle')}</div>
+              <div>{t('createStoreQrDesc')}</div>
             </div>
             <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer">
               <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              {qrUrl ? 'Custom QR Ready' : 'Upload QR Image'}
+              {qrUrl ? t('createStoreQrReady') : t('createStoreQrUpload')}
               <input type="file" accept="image/*" onChange={handleQrUpload} className="sr-only" />
             </label>
           </div>
@@ -402,14 +403,14 @@ export function CreateStoreModal({
               onClick={onClose}
               className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
-              Cancel
+              {t('cancelBtn')}
             </button>
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95"
             >
               <Sparkles className="w-4 h-4 text-amber-300" aria-hidden="true" />
-              Publish Self-Pickup Shop
+              {t('publishShopBtn')}
             </button>
           </div>
         </form>

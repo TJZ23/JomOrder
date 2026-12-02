@@ -1,4 +1,5 @@
 import {
+  Award,
   Camera,
   CheckCircle2,
   Clock,
@@ -13,32 +14,36 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { getTranslation } from '../data/i18n';
-import type { Language, Order, OrderStatus, Store } from '../types/jomorder';
+import { getTranslation, translateEstimatedPickup, translateOrderStatus } from '../data/i18n';
+import type { Language, Order, OrderStatus, Store, UserProfile } from '../types/jomorder';
 import {
   buildBuyerOrderWhatsAppMessage,
   buildWhatsAppUrl,
   formatOrderTimestamp,
   formatRM,
   lookupOrdersByPinOrPhone,
+  resolveUserDisplayedBadge,
 } from '../utils/commerce';
+import { BadgeChip } from './BadgeChip';
 
 interface MyOrdersViewProps {
   myOrders: Order[];
   allOrders: Order[];
   stores: Store[];
+  currentUser: UserProfile | null;
   language: Language;
   onExploreMarketplace: () => void;
   onOpenReceipt: (order: Order) => void;
   onOpenReview: (order: Order) => void;
   onConfirmBuyerReceipt: (orderId: number) => void;
+  onOpenBadgeModal: (tab?: 'buyer' | 'seller') => void;
 }
 
-const PROGRESS_STEPS: Array<{ key: OrderStatus; label: string }> = [
-  { key: 'Pending Verification', label: 'Pending Verification' },
-  { key: 'Preparing', label: 'Preparing' },
-  { key: 'Ready for Pickup', label: 'Ready for Pickup' },
-  { key: 'Completed', label: 'Completed' },
+const PROGRESS_STEP_KEYS: OrderStatus[] = [
+  'Pending Verification',
+  'Preparing',
+  'Ready for Pickup',
+  'Completed',
 ];
 
 function getStepIndex(status: OrderStatus): number {
@@ -60,17 +65,20 @@ export function MyOrdersView({
   myOrders,
   allOrders,
   stores,
+  currentUser,
   language,
   onExploreMarketplace,
   onOpenReceipt,
   onOpenReview,
   onConfirmBuyerReceipt,
+  onOpenBadgeModal,
 }: MyOrdersViewProps) {
   const [lookupQuery, setLookupQuery] = useState('');
   const [pendingConfirmOrderId, setPendingConfirmOrderId] = useState<number | null>(null);
   const [confirmCountdown, setConfirmCountdown] = useState<number>(0);
 
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+  const userBadge = resolveUserDisplayedBadge(currentUser, stores, allOrders);
 
   // 5-second auto-reset countdown for Two-Step Double Confirmation protection
   useEffect(() => {
@@ -109,10 +117,21 @@ export function MyOrdersView({
     <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-16 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold mb-2">
-            <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-            Self-Pickup Digital Pass
-          </span>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
+              <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('digitalPassBadge')}
+            </span>
+            {currentUser && userBadge && <BadgeChip badge={userBadge} language={language} />}
+            <button
+              type="button"
+              onClick={() => onOpenBadgeModal('buyer')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-100 transition-colors"
+            >
+              <Award className="w-3 h-3" aria-hidden="true" />
+              {t('badgesBtnLabel')}
+            </button>
+          </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
             {t('myOrdersTitle')}
           </h1>
@@ -124,7 +143,7 @@ export function MyOrdersView({
         {/* Instant PIN / Phone Lookup */}
         <div className="w-full md:w-80">
           <label htmlFor="pass-lookup-input" className="sr-only">
-            Track Pass by 4-digit PIN or phone number
+            {t('trackPinPlaceholder')}
           </label>
           <div className="relative">
             <Search
@@ -142,7 +161,7 @@ export function MyOrdersView({
           </div>
           {!lookupQuery.trim() && (
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              <span className="text-[11px] text-slate-400 font-medium">Quick lookup:</span>
+              <span className="text-[11px] text-slate-400 font-medium">{t('quickLookupLabel')}</span>
               {['4821', '7392', '8823', '3190'].map((pin) => (
                 <button
                   key={pin}
@@ -162,19 +181,17 @@ export function MyOrdersView({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center space-y-3">
           <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" aria-hidden="true" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            {lookupQuery.trim() ? 'No matching pickup pass found' : 'No active self-pickup passes yet'}
+            {lookupQuery.trim() ? t('noMatchingPassTitle') : t('noActivePassTitle')}
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            {lookupQuery.trim()
-              ? 'Try another 4-digit PIN (like 4821 or 7392) or Malaysian phone number.'
-              : 'Browse multi-campus vendors to order direct self-pickup and get your 4-digit PIN pass.'}
+            {lookupQuery.trim() ? t('noMatchingPassDesc') : t('noActivePassDesc')}
           </p>
           <button
             type="button"
             onClick={lookupQuery.trim() ? () => setLookupQuery('') : onExploreMarketplace}
             className="mt-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl"
           >
-            {lookupQuery.trim() ? 'Clear Search' : t('exploreLiveDrops')}
+            {lookupQuery.trim() ? t('clearSearchBtn') : t('exploreLiveDrops')}
           </button>
         </div>
       ) : (
@@ -199,7 +216,7 @@ export function MyOrdersView({
                   <div className="flex items-center gap-4">
                     <div className="px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-center shrink-0">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider">
-                        Pickup PIN
+                        {t('pickupPinLabel')}
                       </div>
                       <div className="font-mono text-2xl font-extrabold leading-none mt-0.5 tabular-nums">
                         #{order.pickup_pin}
@@ -207,7 +224,7 @@ export function MyOrdersView({
                     </div>
                     <div>
                       <div className="text-xs text-emerald-300 font-semibold">
-                        Order #{order.id} · Queue #{order.queue_number} ·{' '}
+                        {t('orderLabel')} #{order.id} · {t('queuePrefix')} #{order.queue_number} ·{' '}
                         {formatOrderTimestamp(order.created_at)}
                       </div>
                       <h2 className="font-display text-lg font-extrabold text-white">
@@ -216,14 +233,14 @@ export function MyOrdersView({
                       <div className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
                         <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
                         <span>
-                          {t('estPickupLabel')}: {order.estimated_pickup_time}
+                          {t('estPickupLabel')}: {translateEstimatedPickup(language, order.estimated_pickup_time)}
                         </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right">
-                    <div className="text-xs text-slate-300">Total Paid</div>
+                    <div className="text-xs text-slate-300">{t('totalPaidLabel')}</div>
                     <div className="font-mono text-xl font-extrabold text-amber-300 tabular-nums">
                       {formatRM(order.total_price)}
                     </div>
@@ -235,16 +252,16 @@ export function MyOrdersView({
                   {isRejected ? (
                     <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
                       <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
-                      Order Rejected — Payment could not be matched and item stock has been restored.
+                      {t('orderRejectedBanner')}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      {PROGRESS_STEPS.map((step, index) => {
+                      {PROGRESS_STEP_KEYS.map((stepStatus, index) => {
                         const reached = index <= activeStep;
                         const current = index === activeStep;
                         return (
                           <div
-                            key={step.key}
+                            key={stepStatus}
                             className={`p-3 rounded-2xl border transition-all ${
                               current
                                 ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-400 dark:border-emerald-500 text-emerald-900 dark:text-emerald-200 shadow-xs'
@@ -254,7 +271,9 @@ export function MyOrdersView({
                             }`}
                           >
                             <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                              <span>Step {index + 1}</span>
+                              <span>
+                                {t('stepLabel')} {index + 1}
+                              </span>
                               {reached && (
                                 <CheckCircle2
                                   className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
@@ -262,7 +281,9 @@ export function MyOrdersView({
                                 />
                               )}
                             </div>
-                            <div className="text-xs font-bold leading-snug">{step.label}</div>
+                            <div className="text-xs font-bold leading-snug">
+                              {translateOrderStatus(language, stepStatus)}
+                            </div>
                           </div>
                         );
                       })}
@@ -285,10 +306,10 @@ export function MyOrdersView({
                   {isReadyForPickup && (
                     <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="text-xs text-amber-950 dark:text-amber-200">
-                        <div className="font-extrabold">Ready at {order.pickup_spot}</div>
-                        <div>
-                          Double-tap confirmation prevents accidental receipt clicks before collection.
+                        <div className="font-extrabold">
+                          {t('readyAtPrefix')} {order.pickup_spot}
                         </div>
+                        <div>{t('doubleTapWarning')}</div>
                       </div>
                       <button
                         type="button"
@@ -311,7 +332,7 @@ export function MyOrdersView({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-4">
                     <div className="space-y-1.5">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Items Claimed
+                        {t('itemsClaimedLabel')}
                       </div>
                       {order.items.map((item, idx) => (
                         <div key={`${item.product_id}-${idx}`} className="text-xs">
@@ -323,7 +344,7 @@ export function MyOrdersView({
                           </span>
                           {item.custom_note && (
                             <p className="text-[11px] text-amber-800 dark:text-amber-300 italic">
-                              Note: {item.custom_note}
+                              {t('notePrefix')} {item.custom_note}
                             </p>
                           )}
                         </div>
@@ -332,18 +353,18 @@ export function MyOrdersView({
 
                     <div className="space-y-1.5 text-xs">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Self-Pickup Location
+                        {t('selfPickupLocationLabel')}
                       </div>
                       <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                         {order.pickup_spot}
                       </div>
                       <div className="text-slate-600 dark:text-slate-300">
-                        Buyer: {order.buyer_name} (+{order.buyer_phone})
+                        {t('buyerPrefix')} {order.buyer_name} (+{order.buyer_phone})
                       </div>
                       {order.ai_scan_result && (
                         <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                          AI Verified Ref: {order.ai_scan_result.reference_no} (
+                          {t('aiVerifiedRefPrefix')} {order.ai_scan_result.reference_no} (
                           {order.ai_scan_result.confidence_score}%)
                         </div>
                       )}
@@ -359,7 +380,7 @@ export function MyOrdersView({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl"
                       >
                         <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                        View Receipt
+                        {t('viewReceiptBtn')}
                       </button>
 
                       {store && (
@@ -373,7 +394,7 @@ export function MyOrdersView({
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-xl"
                         >
                           <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                          WhatsApp Vendor
+                          {t('whatsappVendorBtn')}
                         </a>
                       )}
                     </div>
@@ -391,7 +412,7 @@ export function MyOrdersView({
                       ) : order.has_review ? (
                         <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold">
                           <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
-                          Review Posted
+                          {t('reviewPostedLabel')}
                         </span>
                       ) : null}
                     </div>

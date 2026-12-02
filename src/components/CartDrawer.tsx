@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect } from 'react';
-import { getTranslation } from '../data/i18n';
+import { getTranslation, translateEstimatedPickup } from '../data/i18n';
 import type { CartMap, CartNotesMap, Language, Order, Product, Store } from '../types/jomorder';
 import { computeCartSummary, computeDynamicQueueEta, formatRM } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
@@ -109,14 +109,14 @@ export function CartDrawer({
                 aria-label="Clear all items from pickup bag"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                Clear
+                {t('clearBtn')}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Close pickup bag drawer"
+              aria-label={t('closeBtn')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -128,9 +128,11 @@ export function CartDrawer({
           <div className="flex items-center justify-between text-xs font-bold text-emerald-900 dark:text-emerald-200">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              {t('estPickupLabel')}: {eta.estimatedPickupString}
+              {t('estPickupLabel')}: {translateEstimatedPickup(language, eta.estimatedPickupString)}
             </span>
-            <span className="font-mono">Queue #{eta.queueNumber}</span>
+            <span className="font-mono">
+              {t('queuePrefix')} #{eta.queueNumber}
+            </span>
           </div>
           <p className="text-[11px] text-emerald-700 dark:text-emerald-300/90 flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -144,10 +146,10 @@ export function CartDrawer({
             <div className="text-center py-14">
               <ShoppingBag className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" aria-hidden="true" />
               <p className="text-sm font-bold text-slate-900 dark:text-white">
-                Your pickup bag is empty
+                {t('emptyBagTitle')}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Tap + Add to Bag on any menu item to get started.
+                {t('emptyBagDesc')}
               </p>
             </div>
           ) : (
@@ -179,7 +181,7 @@ export function CartDrawer({
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 tabular-nums">
-                        {formatRM(item.price)} each · {maxStock} in stock
+                        {formatRM(item.price)} {t('eachSuffix')} · {maxStock} {t('inStockSuffix')}
                       </p>
 
                       <div className="mt-2.5 flex items-center justify-between">
@@ -211,7 +213,7 @@ export function CartDrawer({
                           onClick={() => onSetCartQty(item.product_id, 0)}
                           className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline"
                         >
-                          Remove
+                          {t('removeBtn')}
                         </button>
                       </div>
                     </div>
@@ -229,7 +231,7 @@ export function CartDrawer({
                       type="text"
                       value={noteValue}
                       onChange={(e) => onSetCartNote(item.product_id, e.target.value)}
-                      placeholder="e.g., Less sweet, extra sambal, less ice"
+                      placeholder={t('customNotePlaceholder')}
                       className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     />
                   </div>
@@ -244,7 +246,8 @@ export function CartDrawer({
           <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-600 dark:text-slate-300">
-                Total ({summary.total_items} {summary.total_items === 1 ? 'item' : 'items'})
+                {t('totalLabel')} ({summary.total_items}{' '}
+                {summary.total_items === 1 ? t('itemSingular') : t('itemsPlural')})
               </span>
               <span className="text-lg font-extrabold font-mono text-slate-900 dark:text-white tabular-nums">
                 {formatRM(summary.total_price)}

@@ -1,10 +1,12 @@
 import { AlertCircle, Camera, Sparkles, Star, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { Order } from '../types/jomorder';
+import { getTranslation } from '../data/i18n';
+import type { Language, Order } from '../types/jomorder';
 
 interface ReviewModalProps {
   isOpen: boolean;
   order: Order | null;
+  language: Language;
   onClose: () => void;
   onSubmitReview: (input: {
     store_id: number;
@@ -22,7 +24,8 @@ const SAMPLE_PROOF_PHOTOS: Record<number, string> = {
   3: '/src/assets/images/product_desk_lamp_tech_1796141203361.jpg',
 };
 
-export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewModalProps) {
+export function ReviewModal({ isOpen, order, language, onClose, onSubmitReview }: ReviewModalProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
@@ -63,7 +66,7 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
     setError('');
 
     if (!comment.trim()) {
-      setError('Please write a short comment about your pickup experience.');
+      setError(t('reviewErrComment'));
       return;
     }
 
@@ -86,7 +89,7 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`Leave Feedback for ${order.store_name}`}
+      aria-label={`${t('reviewModalTitle')} — ${order.store_name}`}
       onClick={onClose}
     >
       <div
@@ -96,17 +99,17 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Leave Pickup Feedback &amp; Photo
+              {t('reviewModalTitle')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Order #{order.id} · {order.store_name}
+              {t('orderLabel')} #{order.id} · {order.store_name}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close feedback modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -122,7 +125,7 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
 
           <div>
             <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              Your Rating
+              {t('yourRatingLabel')}
             </span>
             <div className="flex items-center gap-2">
               {[1, 2, 3, 4, 5].map((starValue) => (
@@ -135,7 +138,7 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
                       ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-300 dark:border-amber-500 text-amber-500'
                       : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-300 hover:text-amber-400'
                   }`}
-                  aria-label={`Rate ${starValue} out of 5 stars`}
+                  aria-label={`${starValue}/5 ${t('starsSuffix')}`}
                 >
                   <Star
                     className={`w-5 h-5 ${starValue <= rating ? 'fill-amber-400' : ''}`}
@@ -144,33 +147,33 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
                 </button>
               ))}
               <span className="ml-2 text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                {rating} / 5 Stars
+                {rating} / 5 {t('starsSuffix')}
               </span>
             </div>
           </div>
 
           <div>
             <label htmlFor="review-comment" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Share your experience
+              {t('shareExpLabel')}
             </label>
             <textarea
               id="review-comment"
               rows={3}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="How was the food, queue ETA accuracy, or pickup spot?"
+              placeholder={t('shareExpPlaceholder')}
               className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
           <div className="space-y-2.5">
             <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Add Pickup Photo (optional)
+              {t('addPhotoOptLabel')}
             </span>
             <div className="flex flex-wrap items-center gap-2.5">
               <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 rounded-xl cursor-pointer transition-colors">
                 <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                Upload Photo
+                {t('uploadPhotoBtn')}
                 <input
                   type="file"
                   accept="image/*"
@@ -184,7 +187,7 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 rounded-xl transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                Use Sample Item Photo
+                {t('useSamplePhotoBtn')}
               </button>
             </div>
 
@@ -192,20 +195,20 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
                 <img
                   src={photoUrl}
-                  alt="Review proof preview"
+                  alt={t('photoProofAttached')}
                   className="w-20 h-20 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
                 />
                 <div className="text-xs text-slate-600 dark:text-slate-300 flex-1">
                   <div className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                     <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                    Photo Proof Attached
+                    {t('photoProofAttached')}
                   </div>
                   <button
                     type="button"
                     onClick={() => setPhotoUrl('')}
                     className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline"
                   >
-                    Remove photo
+                    {t('removePhotoBtn')}
                   </button>
                 </div>
               </div>
@@ -218,13 +221,13 @@ export function ReviewModal({ isOpen, order, onClose, onSubmitReview }: ReviewMo
               onClick={onClose}
               className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
-              Cancel
+              {t('cancelBtn')}
             </button>
             <button
               type="submit"
               className="px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
             >
-              Post Photo Review
+              {t('postPhotoReviewBtn')}
             </button>
           </div>
         </form>

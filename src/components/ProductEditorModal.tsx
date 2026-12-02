@@ -1,5 +1,6 @@
 import { AlertCircle, Sparkles, Upload, Wand2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getTranslation, translateProductTag } from '../data/i18n';
 import {
   BROWNIE_BAR_ARTWORK,
   MATCHA_LATTE_ARTWORK,
@@ -8,13 +9,14 @@ import {
   VINTAGE_TEE_ARTWORK,
   WIRELESS_MOUSE_ARTWORK,
 } from '../data/svgAssets';
-import type { Product } from '../types/jomorder';
+import type { Language, Product } from '../types/jomorder';
 import { suggestProductDetails } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
 
 interface ProductEditorModalProps {
   isOpen: boolean;
   editingProduct: Product | null;
+  language: Language;
   onClose: () => void;
   onSaveProduct: (input: {
     name: string;
@@ -29,7 +31,7 @@ interface ProductEditorModalProps {
 }
 
 interface DropPreset {
-  label: string;
+  labels: Record<Language, string>;
   name: string;
   description: string;
   price: string;
@@ -41,7 +43,7 @@ interface DropPreset {
 
 const CAMPUS_DROP_PRESETS: DropPreset[] = [
   {
-    label: 'Matcha Latte',
+    labels: { en: 'Matcha Latte', bm: 'Matcha Latte Ais', zh: '冰抹茶拿铁' },
     name: 'Iced Ceremonial Matcha Latte',
     description:
       'Uji ceremonial grade matcha whisked to order with creamy oat milk over crystal ice.',
@@ -52,7 +54,7 @@ const CAMPUS_DROP_PRESETS: DropPreset[] = [
     image_url: MATCHA_LATTE_ARTWORK,
   },
   {
-    label: 'Karipap Pusing',
+    labels: { en: 'Karipap Pusing', bm: 'Karipap Pusing', zh: '酥皮咖喱角' },
     name: 'Crispy Karipap Pusing (5 pcs)',
     description:
       'Flaky spiral-layered curry puffs filled with spiced potato, chicken & curry leaves.',
@@ -63,7 +65,7 @@ const CAMPUS_DROP_PRESETS: DropPreset[] = [
     image_url: '/src/assets/images/product_karipap_pusing_1796141201413.jpg',
   },
   {
-    label: 'Fudgy Brownie',
+    labels: { en: 'Fudgy Brownie', bm: 'Brownie Coklat', zh: '海盐布朗尼' },
     name: 'Valrhona Sea Salt Brownie Slab',
     description:
       'Rich 70% dark chocolate brownie topped with Maldon sea salt flakes.',
@@ -74,7 +76,7 @@ const CAMPUS_DROP_PRESETS: DropPreset[] = [
     image_url: BROWNIE_BAR_ARTWORK,
   },
   {
-    label: 'Vintage Tee',
+    labels: { en: 'Vintage Tee', bm: 'Baju Vintaj', zh: '复古潮 Tee' },
     name: '90s Washed Charcoal Vintage Tee',
     description:
       'Curated boxy heavyweight cotton tee in crisp condition. Freshly laundered & steamed.',
@@ -85,7 +87,7 @@ const CAMPUS_DROP_PRESETS: DropPreset[] = [
     image_url: VINTAGE_TEE_ARTWORK,
   },
   {
-    label: 'Exam Notes',
+    labels: { en: 'Exam Notes', bm: 'Nota Peperiksaan', zh: '高分复习笔记' },
     name: 'Calculus & Linear Algebra Past-Year Bundle',
     description:
       'Neat printed & bound exam revision notes with worked tutorial solutions and sticky tabs.',
@@ -96,7 +98,7 @@ const CAMPUS_DROP_PRESETS: DropPreset[] = [
     image_url: TEXTBOOK_ARTWORK,
   },
   {
-    label: 'Pastry Box',
+    labels: { en: 'Pastry Box', bm: 'Kotak Pastri', zh: '手工烘焙礼盒' },
     name: 'Artisan Campus Butter Pastry Box (4 pcs)',
     description:
       'Golden flaky croissants & pandan danishes baked fresh at 7:00 AM for self-pickup.',
@@ -122,10 +124,12 @@ const QUICK_TAG_OPTIONS = [
 export function ProductEditorModal({
   isOpen,
   editingProduct,
+  language,
   onClose,
   onSaveProduct,
   onNotify,
 }: ProductEditorModalProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -177,7 +181,7 @@ export function ProductEditorModal({
     setTags(preset.tags);
     setImageUrl(preset.image_url);
     setError('');
-    onNotify(`Applied "${preset.label}" menu preset!`, 'info');
+    onNotify(`${t('toastAppliedPresetPrefix')} "${preset.labels[language]}"`, 'info');
   };
 
   const handleAiAutoFill = () => {
@@ -186,7 +190,7 @@ export function ProductEditorModal({
     if (!price) setPrice(suggestion.price);
     setPrepTime(suggestion.prepTime);
     setTags(suggestion.tags);
-    onNotify('AI Auto-Filled description, RM price & prep minutes!', 'info');
+    onNotify(t('toastAiAutofilled'), 'info');
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -203,7 +207,7 @@ export function ProductEditorModal({
 
   const toggleTag = (tag: string) => {
     setTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     );
   };
 
@@ -216,22 +220,21 @@ export function ProductEditorModal({
     const parsedPrep = Number.parseInt(prepTime, 10);
 
     if (!name.trim()) {
-      setError('Please enter a menu item title.');
+      setError(t('prodErrTitle'));
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      setError('Please enter a valid price greater than RM 0.00.');
+      setError(t('prodErrPrice'));
       return;
     }
     if (!Number.isFinite(parsedStock) || parsedStock < 0) {
-      setError('Stock quantity must be 0 or higher.');
+      setError(t('prodErrStock'));
       return;
     }
 
     onSaveProduct({
       name: name.trim(),
-      description:
-        description.trim() || 'Freshly prepared for direct campus self-pickup.',
+      description: description.trim() || t('prodDescPlaceholder'),
       price: parsedPrice,
       stock: parsedStock,
       prep_time_minutes: Number.isFinite(parsedPrep) && parsedPrep > 0 ? parsedPrep : 4,
@@ -246,7 +249,7 @@ export function ProductEditorModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={editingProduct ? 'Edit Menu Item' : 'Add New Menu Item'}
+      aria-label={editingProduct ? t('editItemTitle') : t('addItemTitle')}
       onClick={onClose}
     >
       <div
@@ -256,17 +259,15 @@ export function ProductEditorModal({
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
             <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-              {editingProduct ? 'Edit Menu Item' : 'Add New Self-Pickup Item'}
+              {editingProduct ? t('editItemTitle') : t('addItemTitle')}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Use 1-Tap Presets or set prep minutes for dynamic queue ETA calculation.
-            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('productModalSub')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close product editor modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -284,17 +285,17 @@ export function ProductEditorModal({
             <div className="bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 space-y-2.5">
               <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                1-Tap Campus Menu Presets
+                {t('presetsBannerTitle')}
               </div>
               <div className="flex flex-wrap gap-2">
                 {CAMPUS_DROP_PRESETS.map((preset) => (
                   <button
-                    key={preset.label}
+                    key={preset.name}
                     type="button"
                     onClick={() => handleApplyPreset(preset)}
                     className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-600 hover:text-white border border-emerald-200 dark:border-emerald-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors shadow-2xs"
                   >
-                    {preset.label}
+                    {preset.labels[language]}
                   </button>
                 ))}
               </div>
@@ -306,13 +307,13 @@ export function ProductEditorModal({
               <div className="h-36 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                 <ProductImage
                   src={imageUrl}
-                  alt={name || 'Item preview'}
+                  alt={name || t('itemTitleLabel')}
                   className="w-full h-full object-cover"
                 />
               </div>
               <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer">
                 <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                Upload Photo
+                {t('uploadPhotoBtn')}
                 <input
                   type="file"
                   accept="image/*"
@@ -326,7 +327,7 @@ export function ProductEditorModal({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label htmlFor="prod-name" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Item Title
+                    {t('itemTitleLabel')}
                   </label>
                   <button
                     type="button"
@@ -334,7 +335,7 @@ export function ProductEditorModal({
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
                     <Wand2 className="w-3 h-3" aria-hidden="true" />
-                    AI Auto-Fill Copy
+                    {t('aiAutoFillCopyBtn')}
                   </button>
                 </div>
                 <input
@@ -342,7 +343,7 @@ export function ProductEditorModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Iced Ceremonial Matcha Latte"
+                  placeholder={t('prodNamePlaceholder')}
                   className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
@@ -350,7 +351,7 @@ export function ProductEditorModal({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="prod-price" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Price (RM)
+                    {t('priceRmLabel')}
                   </label>
                   <input
                     id="prod-price"
@@ -365,7 +366,7 @@ export function ProductEditorModal({
                 </div>
                 <div>
                   <label htmlFor="prod-stock" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Stock
+                    {t('stockLabel')}
                   </label>
                   <input
                     id="prod-stock"
@@ -378,7 +379,7 @@ export function ProductEditorModal({
                 </div>
                 <div>
                   <label htmlFor="prod-prep" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Prep (mins)
+                    {t('prepMinsShortLabel')}
                   </label>
                   <input
                     id="prod-prep"
@@ -394,7 +395,7 @@ export function ProductEditorModal({
 
               <div>
                 <label htmlFor="prod-image-url" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Image URL or Preset Artwork
+                  {t('imageUrlLabel')}
                 </label>
                 <input
                   id="prod-image-url"
@@ -409,21 +410,21 @@ export function ProductEditorModal({
 
           <div>
             <label htmlFor="prod-desc" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Description
+              {t('descriptionLabel')}
             </label>
             <textarea
               id="prod-desc"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ingredients, condition, size, or pickup instructions..."
+              placeholder={t('prodDescPlaceholder')}
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
           <div>
             <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              Badge Tag
+              {t('badgeTagLabel')}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_TAG_OPTIONS.map((tag) => {
@@ -439,7 +440,7 @@ export function ProductEditorModal({
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {tag}
+                    {translateProductTag(language, tag)}
                   </button>
                 );
               })}
@@ -452,13 +453,13 @@ export function ProductEditorModal({
               onClick={onClose}
               className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
-              Cancel
+              {t('cancelBtn')}
             </button>
             <button
               type="submit"
               className="px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95"
             >
-              {editingProduct ? 'Save Changes' : 'Publish Item'}
+              {editingProduct ? t('saveChangesBtn') : t('publishItemBtn')}
             </button>
           </div>
         </form>

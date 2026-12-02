@@ -1,12 +1,14 @@
 import { Check, Crown, Sparkles, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { getLocalizedSubscriptionPlan, getTranslation } from '../data/i18n';
 import { SUBSCRIPTION_PLANS } from '../data/seedData';
-import type { Store } from '../types/jomorder';
+import type { Language, Store } from '../types/jomorder';
 import { formatRM } from '../utils/commerce';
 
 interface ProUpgradeModalProps {
   isOpen: boolean;
   activeStore: Store | null;
+  language: Language;
   onClose: () => void;
   onUpgradePlan: (storeId: number, planName: string) => void;
   onOpenCreateStore: () => void;
@@ -15,10 +17,13 @@ interface ProUpgradeModalProps {
 export function ProUpgradeModal({
   isOpen,
   activeStore,
+  language,
   onClose,
   onUpgradePlan,
   onOpenCreateStore,
 }: ProUpgradeModalProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -35,7 +40,7 @@ export function ProUpgradeModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="JomOrder Pro Creator Subscription"
+      aria-label={t('proModalTitle')}
       onClick={onClose}
     >
       <div
@@ -49,14 +54,14 @@ export function ProUpgradeModal({
             </div>
             <div>
               <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                JomOrder Pro — Freemium &amp; SaaS Creator Tiers
+                {t('proModalTitle')}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {activeStore
-                  ? `Active Shop: ${activeStore.store_name} (${
-                      activeStore.is_pro_member ? 'Pro Creator Active' : 'Starter Tier'
+                  ? `${t('proActiveShopPrefix')} ${activeStore.store_name} (${
+                      activeStore.is_pro_member ? t('proActiveBadge') : t('proStarterTier')
                     })`
-                  : 'Zero transaction fees on self-pickup. Upgrade anytime for AI OCR & queue automation.'}
+                  : t('proModalDefaultSub')}
               </p>
             </div>
           </div>
@@ -64,7 +69,7 @@ export function ProUpgradeModal({
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close Pro upgrade modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -76,6 +81,9 @@ export function ProUpgradeModal({
               const isAnnual = plan.id === 'pro_annual';
               const isFree = plan.id === 'free';
               const isCurrentPro = !isFree && Boolean(activeStore?.is_pro_member);
+              const localizedPlan = getLocalizedSubscriptionPlan(language, plan.id);
+              const periodSuffix =
+                plan.billing_period === 'monthly' ? t('proPerMonth') : t('proPerYear');
 
               return (
                 <div
@@ -96,20 +104,20 @@ export function ProUpgradeModal({
                         }`}
                       >
                         {plan.billing_period === 'free'
-                          ? 'Free Forever'
+                          ? t('proFreeForever')
                           : plan.billing_period === 'monthly'
-                            ? 'Flexible Monthly'
-                            : 'Best Value · Save 30%'}
+                            ? t('proFlexibleMonthly')
+                            : t('proBestValue')}
                       </span>
                       {isAnnual && (
                         <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-extrabold">
-                          POPULAR
+                          {t('proPopularTag')}
                         </span>
                       )}
                     </div>
 
                     <h3 className="font-display text-lg font-extrabold leading-snug">
-                      {plan.name}
+                      {localizedPlan.name}
                     </h3>
 
                     <div className="mt-3 flex items-baseline gap-1">
@@ -122,13 +130,13 @@ export function ProUpgradeModal({
                             isAnnual ? 'text-emerald-200' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
-                          /{plan.billing_period === 'monthly' ? 'mo' : 'yr'}
+                          {periodSuffix}
                         </span>
                       )}
                     </div>
 
                     <ul className="mt-5 space-y-2.5 text-xs">
-                      {plan.perks.map((perk) => (
+                      {localizedPlan.perks.map((perk) => (
                         <li key={perk} className="flex items-start gap-2">
                           <Check
                             className={`w-4 h-4 shrink-0 mt-0.5 ${
@@ -159,7 +167,7 @@ export function ProUpgradeModal({
                         onClick={onClose}
                         className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
-                        {activeStore?.is_pro_member ? 'Included Base Features' : 'Current Free Tier'}
+                        {activeStore?.is_pro_member ? t('proIncludedBase') : t('proCurrentFree')}
                       </button>
                     ) : !activeStore ? (
                       <button
@@ -170,18 +178,18 @@ export function ProUpgradeModal({
                         }}
                         className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                       >
-                        Launch Shop First
+                        {t('proLaunchShopFirst')}
                       </button>
                     ) : isCurrentPro ? (
                       <div className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold text-center flex items-center justify-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        Pro Creator Active
+                        {t('proActiveBadge')}
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
-                          onUpgradePlan(activeStore.id, plan.name);
+                          onUpgradePlan(activeStore.id, localizedPlan.name);
                           onClose();
                         }}
                         className={`w-full py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
@@ -191,7 +199,10 @@ export function ProUpgradeModal({
                         }`}
                       >
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        Activate {plan.billing_period === 'monthly' ? 'RM 12/mo' : 'RM 99/yr'}
+                        {t('proActivatePrefix')}{' '}
+                        {plan.billing_period === 'monthly'
+                          ? `RM 12${t('proPerMonth')}`
+                          : `RM 99${t('proPerYear')}`}
                       </button>
                     )}
                   </div>

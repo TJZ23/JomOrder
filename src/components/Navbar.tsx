@@ -1,4 +1,5 @@
 import {
+  Award,
   BadgeCheck,
   Building2,
   Compass,
@@ -18,11 +19,15 @@ import {
 import { useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import type { ActivePage, Language, ThemeMode, UserProfile } from '../types/jomorder';
+import type { ActivePage, Language, Order, Store, ThemeMode, UserProfile } from '../types/jomorder';
+import { resolveUserDisplayedBadge } from '../utils/commerce';
+import { BadgeChip } from './BadgeChip';
 
 interface NavbarProps {
   activePage: ActivePage;
   currentUser: UserProfile | null;
+  stores: Store[];
+  orders: Order[];
   activeOrderCount: number;
   hasOwnedStores: boolean;
   language: Language;
@@ -35,6 +40,7 @@ interface NavbarProps {
   onOpenAuth: (initialMode?: 'signin' | 'signup') => void;
   onOpenCreateStore: () => void;
   onOpenProModal: () => void;
+  onOpenBadgeModal: (tab?: 'buyer' | 'seller') => void;
   onSwitchDemoUser: (userId: string | null) => void;
   onLogout: () => void;
   onResetDemoData: () => void;
@@ -49,6 +55,8 @@ const LANGUAGES: Array<{ code: Language; label: string }> = [
 export function Navbar({
   activePage,
   currentUser,
+  stores,
+  orders,
   activeOrderCount,
   hasOwnedStores,
   language,
@@ -61,12 +69,14 @@ export function Navbar({
   onOpenAuth,
   onOpenCreateStore,
   onOpenProModal,
+  onOpenBadgeModal,
   onSwitchDemoUser,
   onLogout,
   onResetDemoData,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+  const userBadge = resolveUserDisplayedBadge(currentUser, stores, orders);
 
   const handleSellerAction = () => {
     setMobileMenuOpen(false);
@@ -80,7 +90,7 @@ export function Navbar({
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `px-3.5 py-2 text-sm font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+    `px-2.5 xl:px-3 py-1.5 text-[13px] font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
       isActive
         ? 'bg-emerald-600 text-white shadow-xs'
         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -103,7 +113,7 @@ export function Navbar({
                 { id: 'user-chloe', label: 'Chloe (UM)' },
                 { id: 'user-salmah', label: 'Mak Cik Salmah (UiTM)' },
                 { id: 'user-hafiz', label: 'Hafiz (UTAR)' },
-                { id: 'user-ali', label: 'Buyer: Ali' },
+                { id: 'user-ali', label: `${t('buyerPrefix')} Ali` },
               ].map((demo) => {
                 const active = currentUser?.id === demo.id;
                 return (
@@ -130,7 +140,7 @@ export function Navbar({
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                 }`}
               >
-                Guest
+                {t('guestBtn')}
               </button>
             </div>
           </div>
@@ -164,22 +174,23 @@ export function Navbar({
               type="button"
               onClick={onToggleTheme}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={theme === 'dark' ? t('themeLight') : t('themeDark')}
+              title={theme === 'dark' ? t('themeLight') : t('themeDark')}
             >
               {theme === 'dark' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
               ) : (
                 <Moon className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              <span className="hidden sm:inline">{theme === 'dark' ? t('themeLight') : t('themeDark')}</span>
             </button>
 
             <button
               type="button"
               onClick={onResetDemoData}
               className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              title="Restore pre-loaded multi-campus demo data"
+              title={t('resetDemo')}
+              aria-label={t('resetDemo')}
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">{t('resetDemo')}</span>
@@ -192,11 +203,11 @@ export function Navbar({
       <header className="sticky top-0 z-40 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Wordmark & Campus Selector */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('marketplace')}
-              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl"
+              className="flex items-center gap-2 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl"
             >
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
                 JO
@@ -205,7 +216,7 @@ export function Navbar({
                 <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   {t('brandName')}
                 </span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white shrink-0">
+                <span className="hidden 2xl:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white shrink-0">
                   v4.0
                 </span>
               </span>
@@ -215,7 +226,7 @@ export function Navbar({
             <div className="hidden xl:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 shrink-0">
               <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <label htmlFor="navbar-campus-select" className="sr-only">
-                Select Campus
+                {t('campusLabel')}
               </label>
               <select
                 id="navbar-campus-select"
@@ -226,7 +237,7 @@ export function Navbar({
                     onNavigate('marketplace');
                   }
                 }}
-                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none max-w-[165px]"
+                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none max-w-[132px] 2xl:max-w-[160px]"
               >
                 <option value="All" className="bg-white dark:bg-slate-900">
                   {t('allCampuses')}
@@ -286,7 +297,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={handleSellerAction}
-                className="px-3.5 py-2 text-sm font-semibold rounded-xl text-amber-950 bg-amber-300 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                className="px-3 py-1.5 text-[13px] font-semibold rounded-xl text-amber-950 bg-amber-300 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
               >
                 <PlusCircle className="w-4 h-4" aria-hidden="true" />
                 {t('navLaunchShop')}
@@ -295,34 +306,57 @@ export function Navbar({
           </nav>
 
           {/* Account & Pro Controls */}
-          <div className="hidden lg:flex items-center gap-2 shrink-0">
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenBadgeModal(currentUser?.role === 'seller' || hasOwnedStores ? 'seller' : 'buyer')
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
+              title={t('badgeModalTitle')}
+              aria-label={t('badgesBtnLabel')}
+            >
+              <Award className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span className={currentUser ? 'hidden 2xl:inline' : ''}>{t('badgesBtnLabel')}</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenProModal}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/40 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors whitespace-nowrap shrink-0"
             >
               <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-              Pro
+              {t('proLabel')}
             </button>
 
             {currentUser ? (
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-xl">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenBadgeModal(
+                      currentUser.role === 'seller' || hasOwnedStores ? 'seller' : 'buyer'
+                    )
+                  }
+                  className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-xl transition-colors"
+                  title={t('badgeModalTitle')}
+                >
                   <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[110px] truncate">
+                  <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[95px] truncate">
                     {currentUser.full_name}
                   </span>
                   {currentUser.is_student && (
                     <BadgeCheck
                       className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                      aria-label="Verified Student"
+                      aria-label={t('verifiedStudentEdu')}
                     />
                   )}
-                </div>
+                  {userBadge && <BadgeChip badge={userBadge} language={language} compact />}
+                </button>
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('logout')}
@@ -359,7 +393,7 @@ export function Navbar({
                 htmlFor="mobile-campus-select"
                 className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1"
               >
-                Campus
+                {t('campusLabel')}
               </label>
               <select
                 id="mobile-campus-select"
@@ -424,6 +458,20 @@ export function Navbar({
             <button
               type="button"
               onClick={() => {
+                onOpenBadgeModal(
+                  currentUser?.role === 'seller' || hasOwnedStores ? 'seller' : 'buyer'
+                );
+                setMobileMenuOpen(false);
+              }}
+              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 flex items-center gap-2"
+            >
+              <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              {t('badgesBtnLabel')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 onOpenProModal();
                 setMobileMenuOpen(false);
               }}
@@ -433,14 +481,17 @@ export function Navbar({
               {t('upgradeProBtn')}
             </button>
 
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               {currentUser ? (
                 <>
-                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                  <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-slate-900 dark:text-white">
                       {currentUser.full_name}
-                    </span>{' '}
-                    · <span className="capitalize">{currentUser.role}</span>
+                    </span>
+                    <span>
+                      · {currentUser.role === 'seller' ? t('roleSellerTitle') : t('roleBuyerTitle')}
+                    </span>
+                    {userBadge && <BadgeChip badge={userBadge} language={language} compact />}
                   </div>
                   <button
                     type="button"

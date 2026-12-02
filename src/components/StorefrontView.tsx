@@ -14,15 +14,17 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import { getTranslation } from '../data/i18n';
+import { getTranslation, translateProductTag, translateVendorType } from '../data/i18n';
 import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store } from '../types/jomorder';
 import {
   computeCartSummary,
   computeDynamicQueueEta,
   formatOrderTimestamp,
   formatRM,
+  resolveStoreDisplayedBadge,
   resolveStorePickupLocations,
 } from '../utils/commerce';
+import { BadgeChip } from './BadgeChip';
 import { ProductImage } from './ProductImage';
 
 interface StorefrontViewProps {
@@ -70,6 +72,8 @@ export function StorefrontView({
     store.base_prep_time_minutes
   );
 
+  const storeBadge = resolveStoreDisplayedBadge(store, orders);
+
   const queueEta = computeDynamicQueueEta({
     store,
     orders,
@@ -112,7 +116,7 @@ export function StorefrontView({
                 ·
               </span>
               <span className="font-semibold text-slate-600 dark:text-slate-300">
-                {store.vendor_type}
+                {translateVendorType(language, store.vendor_type)}
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                 ·
@@ -124,12 +128,12 @@ export function StorefrontView({
                     : 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300'
                 }`}
               >
-                {store.is_open ? 'Self-Pickup Open' : t('shopPaused')}
+                {store.is_open ? t('statusSelfPickupOpen') : t('shopPaused')}
               </span>
               {store.is_pro_member && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-bold">
                   <Crown className="w-3 h-3" aria-hidden="true" />
-                  Pro Verified
+                  {t('proVerifiedLabel')}
                 </span>
               )}
               {avgRating && (
@@ -141,9 +145,12 @@ export function StorefrontView({
             </div>
 
             <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-                {store.store_name}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                  {store.store_name}
+                </h1>
+                {storeBadge && <BadgeChip badge={storeBadge} language={language} />}
+              </div>
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{store.tagline}</p>
             </div>
 
@@ -167,15 +174,16 @@ export function StorefrontView({
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
                 <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                Live Dynamic Pickup ETA
+                {t('liveDynamicEtaTitle')}
               </div>
               <div className="p-2.5 rounded-xl bg-emerald-600 text-white text-xs space-y-0.5">
                 <div className="font-extrabold font-mono text-sm">
-                  {queueEta.estimatedPickupString}
+                  {queueEta.readyAtFormatted} (~{queueEta.totalWaitMinutes} {t('minsFull')})
                 </div>
                 <div className="text-emerald-100 text-[11px]">
-                  Queue #{queueEta.queueNumber} — {queueEta.activeQueueCount}{' '}
-                  {queueEta.activeQueueCount === 1 ? 'order' : 'orders'} currently being prepared
+                  {t('queuePrefix')} #{queueEta.queueNumber} — {queueEta.activeQueueCount}{' '}
+                  {queueEta.activeQueueCount === 1 ? t('orderSingular') : t('ordersPlural')}{' '}
+                  {t('currentlyPreppingSuffix')}
                 </div>
               </div>
             </div>
@@ -195,7 +203,7 @@ export function StorefrontView({
             <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
               <span className="text-slate-600 dark:text-slate-400">{t('basePrepLabel')}</span>
               <span className="font-bold font-mono text-slate-900 dark:text-white tabular-nums">
-                {store.base_prep_time_minutes} mins · RM 0.00 fee
+                {store.base_prep_time_minutes} {t('minsFull')} · {t('zeroFeeSuffix')}
               </span>
             </div>
           </div>
@@ -206,7 +214,7 @@ export function StorefrontView({
       <section className="mt-8">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-            Self-Pickup Menu ({storeProducts.length})
+            {t('selfPickupMenuTitle')} ({storeProducts.length})
           </h2>
           {summary.total_items > 0 && (
             <button
@@ -246,7 +254,7 @@ export function StorefrontView({
                     )}
                     {product.tags[0] && (
                       <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-slate-950/90 text-slate-900 dark:text-white text-[11px] font-bold shadow-xs">
-                        {product.tags[0]}
+                        {translateProductTag(language, product.tags[0])}
                       </span>
                     )}
                   </div>
@@ -277,13 +285,13 @@ export function StorefrontView({
                             : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      {soldOut ? 'Out of stock' : `${product.stock} left`}
+                      {soldOut ? t('outOfStock') : `${product.stock} ${t('leftInStockSuffix')}`}
                     </span>
                     <span className="text-slate-400 mx-1.5" aria-hidden="true">
                       ·
                     </span>
                     <span className="text-slate-500 dark:text-slate-400 font-mono">
-                      +{product.prep_time_minutes}m
+                      +{product.prep_time_minutes}{t('minsShort')}
                     </span>
                   </div>
 
@@ -344,13 +352,13 @@ export function StorefrontView({
         <div className="flex items-center gap-2 mb-4">
           <Camera className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-            Verified Pickup Reviews ({storeReviews.length})
+            {t('verifiedReviewsTitle')} ({storeReviews.length})
           </h2>
         </div>
 
         {storeReviews.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-            No buyer photo reviews yet. Verified buyers can post photo proof after confirming pickup!
+            {t('noReviewsYet')}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -362,7 +370,7 @@ export function StorefrontView({
                 {review.photo_url && (
                   <img
                     src={review.photo_url}
-                    alt={`Photo review by ${review.buyer_name}`}
+                    alt={`${review.buyer_name}`}
                     className="w-20 h-20 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                   />
                 )}
@@ -381,7 +389,7 @@ export function StorefrontView({
                     {review.comment}
                   </p>
                   <div className="text-[11px] text-slate-400">
-                    Order #{review.order_id} · {formatOrderTimestamp(review.created_at)}
+                    {t('orderLabel')} #{review.order_id} · {formatOrderTimestamp(review.created_at)}
                   </div>
                 </div>
               </div>
@@ -406,11 +414,11 @@ export function StorefrontView({
                 <div className="text-xs text-emerald-300 font-semibold flex items-center gap-1 truncate">
                   <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>
-                    Queue #{queueEta.queueNumber} · Est. {queueEta.estimatedPickupString}
+                    {t('queuePrefix')} #{queueEta.queueNumber} · {t('estShort')} {queueEta.readyAtFormatted} (~{queueEta.totalWaitMinutes} {t('minsFull')})
                   </span>
                 </div>
                 <div className="text-sm font-bold font-mono tabular-nums truncate">
-                  {formatRM(summary.total_price)} · Zero Delivery Fee
+                  {formatRM(summary.total_price)} · {t('zeroDeliveryFeeShort')}
                 </div>
               </div>
             </button>

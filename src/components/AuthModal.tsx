@@ -1,12 +1,14 @@
 import { AlertCircle, CheckCircle2, GraduationCap, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getTranslation } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import type { UserProfile, UserRole } from '../types/jomorder';
+import type { Language, UserProfile, UserRole } from '../types/jomorder';
 import { isMalaysianStudentEmail } from '../utils/commerce';
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode: 'signin' | 'signup';
+  language: Language;
   onClose: () => void;
   onSignIn: (email: string, password: string) => { ok: boolean; error?: string; user?: UserProfile };
   onRegisterPending: (input: {
@@ -24,12 +26,14 @@ interface AuthModalProps {
 export function AuthModal({
   isOpen,
   initialMode,
+  language,
   onClose,
   onSignIn,
   onRegisterPending,
   onVerifyOtp,
   onSellerVerified,
 }: AuthModalProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const [mode, setMode] = useState<'signin' | 'signup' | 'otp'>(initialMode);
   const [error, setError] = useState('');
 
@@ -63,12 +67,12 @@ export function AuthModal({
     e.preventDefault();
     setError('');
     if (!loginEmail.trim() || !loginPassword.trim()) {
-      setError('Please enter both your email and password.');
+      setError(t('authErrMissingCreds'));
       return;
     }
     const result = onSignIn(loginEmail, loginPassword);
     if (!result.ok) {
-      setError(result.error ?? 'Sign in failed.');
+      setError(result.error ?? t('authErrSignInFail'));
       return;
     }
     onClose();
@@ -78,7 +82,7 @@ export function AuthModal({
     e.preventDefault();
     setError('');
     if (!fullName.trim() || !signUpEmail.trim() || !phone.trim() || signUpPassword.length < 6) {
-      setError('Please fill in all fields (password must be at least 6 characters).');
+      setError(t('authErrMissingSignup'));
       return;
     }
     const result = onRegisterPending({
@@ -90,7 +94,7 @@ export function AuthModal({
       password: signUpPassword,
     });
     if (!result.ok || !result.user) {
-      setError(result.error ?? 'Registration failed.');
+      setError(result.error ?? t('registrationFailed'));
       return;
     }
     setPendingUser(result.user);
@@ -102,7 +106,7 @@ export function AuthModal({
     e.preventDefault();
     setError('');
     if (otpCode.trim() !== '1234') {
-      setError('Invalid verification code. Enter 1234 for Hackathon Demo Mode.');
+      setError(t('authErrInvalidOtp'));
       return;
     }
     if (!pendingUser) return;
@@ -125,7 +129,7 @@ export function AuthModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="JomOrder Pro Authentication"
+      aria-label={t('authSignInTitle')}
       onClick={onClose}
     >
       <div
@@ -136,22 +140,22 @@ export function AuthModal({
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {mode === 'signin'
-                ? 'Sign In to JomOrder Pro'
+                ? t('authSignInTitle')
                 : mode === 'signup'
-                  ? 'Join Multi-Campus Hub'
-                  : 'Instant Campus OTP'}
+                  ? t('authSignUpTitle')
+                  : t('authOtpTitle')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {mode === 'otp'
-                ? `Enter 1234 to activate ${pendingUser?.email ?? 'your account'}`
-                : 'Student merchants & verified cottage kitchen partners'}
+                ? `${t('authOtpSubPrefix')} ${pendingUser?.email ?? t('yourAccountFallback')}`
+                : t('authSubDefault')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close authentication modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -171,7 +175,7 @@ export function AuthModal({
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Sign In
+              {t('signInTab')}
             </button>
             <button
               type="button"
@@ -185,7 +189,7 @@ export function AuthModal({
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Sign Up
+              {t('signUpTab')}
             </button>
           </div>
         )}
@@ -205,21 +209,21 @@ export function AuthModal({
             <form onSubmit={handleSignInSubmit} className="space-y-4">
               <div>
                 <label htmlFor="signin-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Email Address
+                  {t('emailLabel')}
                 </label>
                 <input
                   id="signin-email"
                   type="email"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="e.g. chloe@student.um.edu.my"
+                  placeholder="chloe@student.um.edu.my"
                   className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
               <div>
                 <label htmlFor="signin-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Password
+                  {t('passwordLabel')}
                 </label>
                 <input
                   id="signin-password"
@@ -235,19 +239,19 @@ export function AuthModal({
                 type="submit"
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
               >
-                Sign In
+                {t('signInTab')}
               </button>
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                  Quick-Fill Demo Accounts (password123):
+                  {t('quickFillDemoLabel')}
                 </p>
                 <div className="grid grid-cols-1 gap-1.5">
                   {[
-                    { role: 'UM Student Vendor', email: 'chloe@student.um.edu.my' },
-                    { role: 'UiTM Cottage Partner', email: 'salmah.cottage@jomorder.my' },
-                    { role: 'UTAR Student Vendor', email: 'hafiz@1utar.my' },
-                    { role: 'Student Buyer', email: 'ali@student.um.edu.my' },
+                    { role: t('demoUmVendor'), email: 'chloe@student.um.edu.my' },
+                    { role: t('demoUitmCottage'), email: 'salmah.cottage@jomorder.my' },
+                    { role: t('demoUtarVendor'), email: 'hafiz@1utar.my' },
+                    { role: t('demoStudentBuyer'), email: 'ali@student.um.edu.my' },
                   ].map((acc) => (
                     <button
                       key={acc.email}
@@ -270,34 +274,34 @@ export function AuthModal({
             <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
               <div>
                 <label htmlFor="signup-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Full Name
+                  {t('fullNameLabel')}
                 </label>
                 <input
                   id="signup-name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Nurul Aina"
+                  placeholder="Nurul Aina"
                   className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
               <div>
                 <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Email Address
+                  {t('emailLabel')}
                 </label>
                 <input
                   id="signup-email"
                   type="email"
                   value={signUpEmail}
                   onChange={(e) => setSignUpEmail(e.target.value)}
-                  placeholder="e.g. aina@student.um.edu.my"
+                  placeholder="aina@student.um.edu.my"
                   className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
                 {isEduMy && (
                   <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300">
                     <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
-                    Verified Student (.edu.my)
+                    {t('verifiedStudentEdu')}
                   </div>
                 )}
               </div>
@@ -305,7 +309,7 @@ export function AuthModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="signup-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Primary Campus
+                    {t('primaryCampusLabel')}
                   </label>
                   <select
                     id="signup-campus"
@@ -323,7 +327,7 @@ export function AuthModal({
 
                 <div>
                   <label htmlFor="signup-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    WhatsApp Phone
+                    {t('buyerPhoneLabel')}
                   </label>
                   <input
                     id="signup-phone"
@@ -338,7 +342,7 @@ export function AuthModal({
 
               <div>
                 <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Account Role
+                  {t('accountRoleLabel')}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -350,8 +354,8 @@ export function AuthModal({
                         : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <div className="text-xs font-bold">Buyer</div>
-                    <div className="text-[11px] opacity-80">Order self-pickup</div>
+                    <div className="text-xs font-bold">{t('roleBuyerTitle')}</div>
+                    <div className="text-[11px] opacity-80">{t('roleBuyerSub')}</div>
                   </button>
                   <button
                     type="button"
@@ -362,22 +366,22 @@ export function AuthModal({
                         : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <div className="text-xs font-bold">Vendor / Partner</div>
-                    <div className="text-[11px] opacity-80">Launch DuitNow shop</div>
+                    <div className="text-xs font-bold">{t('roleSellerTitle')}</div>
+                    <div className="text-[11px] opacity-80">{t('roleSellerSub')}</div>
                   </button>
                 </div>
               </div>
 
               <div>
                 <label htmlFor="signup-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Password
+                  {t('passwordLabel')}
                 </label>
                 <input
                   id="signup-password"
                   type="password"
                   value={signUpPassword}
                   onChange={(e) => setSignUpPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder={t('min6CharsPlaceholder')}
                   className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
@@ -386,7 +390,7 @@ export function AuthModal({
                 type="submit"
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
               >
-                Create Account &amp; Verify OTP
+                {t('createAccountOtpBtn')}
               </button>
             </form>
           )}
@@ -396,17 +400,18 @@ export function AuthModal({
               <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  Hackathon Demo Mode Active
+                  {t('hackathonDemoActive')}
                 </div>
                 <p className="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
-                  Enter OTP <strong className="font-mono text-sm">1234</strong> to verify{' '}
+                  {t('otpInstructionPrefix')} <strong className="font-mono text-sm">1234</strong>{' '}
+                  {t('otpInstructionSuffix')}{' '}
                   <span className="font-semibold">{pendingUser?.email}</span>.
                 </p>
               </div>
 
               <div>
                 <label htmlFor="otp-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  4-Digit OTP Code
+                  {t('otpCodeLabel')}
                 </label>
                 <div className="relative">
                   <KeyRound
@@ -431,7 +436,7 @@ export function AuthModal({
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                Verify &amp; Continue
+                {t('verifyContinueBtn')}
               </button>
             </form>
           )}

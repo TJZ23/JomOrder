@@ -17,6 +17,58 @@ export type OrderStatus =
   | 'Completed'
   | 'Rejected';
 
+export type BadgeScope = 'buyer' | 'seller';
+
+export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'legend';
+
+export interface AchievementBadge {
+  id: string;
+  scope: BadgeScope;
+  tier: BadgeTier;
+  min_orders: number;
+  min_amount_rm: number;
+  unlocked: boolean;
+  current_orders: number;
+  current_amount_rm: number;
+  progress_pct: number;
+}
+
+export interface CampusLeaderboardEntry {
+  campus: string;
+  short_name: string;
+  active_vendors: number;
+  total_vendors: number;
+  active_queue_orders: number;
+  completed_orders: number;
+  weekly_gmv_rm: number;
+  top_store_name: string | null;
+}
+
+export interface DailyBreakdownOrderEntry {
+  id: number;
+  pickup_pin: string;
+  buyer_name: string;
+  buyer_phone: string;
+  pickup_spot: string;
+  items_summary: string;
+  units_count: number;
+  total_price: number;
+  status: OrderStatus;
+  created_at: string;
+  is_live_order: boolean;
+  live_order?: Order;
+}
+
+export interface DailySalesBreakdown {
+  day: string;
+  total_rm: number;
+  orders_count: number;
+  units_sold: number;
+  avg_order_rm: number;
+  top_pickup_spot: string;
+  orders: DailyBreakdownOrderEntry[];
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -27,6 +79,8 @@ export interface UserProfile {
   campus: string;
   is_verified: boolean;
   is_student: boolean;
+  equipped_badge_id?: string | null;
+  show_badge?: boolean;
   created_at: string;
 }
 
@@ -53,6 +107,8 @@ export interface Store {
   bank_details: string;
   is_open: boolean;
   is_pro_member: boolean;
+  equipped_badge_id?: string | null;
+  show_badge?: boolean;
   weekly_sales?: DailySalePoint[];
   social_links: {
     instagram?: string;

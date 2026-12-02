@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { getTranslation } from '../data/i18n';
+import { getTranslation, translateEstimatedPickup } from '../data/i18n';
 import { generateSampleReceiptDataUrl } from '../data/svgAssets';
 import type {
   CartMap,
@@ -149,7 +149,7 @@ export function CheckoutModal({
       generateSampleReceiptDataUrl(formatRM(summary.total_price), refNo, store.store_name)
     );
     setError('');
-    onNotify('Demo DuitNow receipt attached for instant verification!', 'info');
+    onNotify(t('toastDemoReceiptAttached'), 'info');
   };
 
   const handleSaveQr = () => {
@@ -159,7 +159,7 @@ export function CheckoutModal({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    onNotify('DuitNow QR saved to your phone!', 'success');
+    onNotify(t('toastQrSaved'), 'success');
   };
 
   const handleCopyText = async (text: string, label: string) => {
@@ -168,7 +168,7 @@ export function CheckoutModal({
     } catch {
       // Clipboard fallback
     }
-    onNotify(`Copied ${label}: ${text}`, 'success');
+    onNotify(`${t('toastCopiedPrefix')} ${label}: ${text}`, 'success');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -176,24 +176,24 @@ export function CheckoutModal({
     setError('');
 
     if (!buyerName.trim()) {
-      setError('Please enter your name for pickup verification.');
+      setError(t('errEnterName'));
       return;
     }
     const cleanPhone = normalizeMalaysianPhone(buyerPhone);
     if (cleanPhone.length < 10) {
-      setError('Please enter a valid Malaysian WhatsApp number (e.g. 01122334455).');
+      setError(t('errValidPhone'));
       return;
     }
     if (!selectedPickupSpot.trim()) {
-      setError('Please select a campus pickup spot.');
+      setError(t('errSelectSpot'));
       return;
     }
     if (summary.items.length === 0) {
-      setError('Your pickup bag is empty.');
+      setError(t('errEmptyBag'));
       return;
     }
     if (!paymentProofUrl) {
-      setError('Please upload your DuitNow receipt or tap "Use Demo Receipt" to continue.');
+      setError(t('errNeedReceipt'));
       return;
     }
 
@@ -224,17 +224,17 @@ export function CheckoutModal({
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 shrink-0">
           <div>
             <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              {confirmedOrder ? 'Self-Pickup Pass Confirmed!' : t('checkoutTitle')}
+              {confirmedOrder ? t('checkoutConfirmedTitle') : t('checkoutTitle')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {store.store_name} · {store.campus} · Zero Delivery Markup
+              {store.store_name} · {store.campus} · {t('checkoutZeroMarkupSub')}
             </p>
           </div>
           <button
             type="button"
             onClick={handleClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Close checkout modal"
+            aria-label={t('closeBtn')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -250,10 +250,10 @@ export function CheckoutModal({
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 text-xs font-bold mb-2">
                 <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-                Order #{confirmedOrder.id} · Queue #{confirmedOrder.queue_number}
+                {t('orderLabel')} #{confirmedOrder.id} · {t('queuePrefix')} #{confirmedOrder.queue_number}
               </span>
               <h3 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
-                Show this 4-Digit PIN at Self-Pickup
+                {t('showPinPrompt')}
               </h3>
               <div className="mt-4 inline-block px-8 py-4 rounded-3xl bg-slate-950 text-amber-300 font-mono text-4xl font-extrabold tracking-[0.2em] shadow-lg">
                 #{confirmedOrder.pickup_pin}
@@ -262,7 +262,7 @@ export function CheckoutModal({
 
             <div className="max-w-md mx-auto bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-left text-xs space-y-2">
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 dark:text-slate-400">Pickup Spot</span>
+                <span className="text-slate-500 dark:text-slate-400">{t('pickupSpotText')}</span>
                 <span className="font-semibold text-slate-900 dark:text-white text-right">
                   {confirmedOrder.pickup_spot}
                 </span>
@@ -270,11 +270,11 @@ export function CheckoutModal({
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 dark:text-slate-400">{t('estPickupLabel')}</span>
                 <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  {confirmedOrder.estimated_pickup_time}
+                  {translateEstimatedPickup(language, confirmedOrder.estimated_pickup_time)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 dark:text-slate-400">Total Paid (RM 0 fee)</span>
+                <span className="text-slate-500 dark:text-slate-400">{t('totalPaidZeroFee')}</span>
                 <span className="font-bold font-mono text-emerald-700 dark:text-emerald-400">
                   {formatRM(confirmedOrder.total_price)}
                 </span>
@@ -290,14 +290,14 @@ export function CheckoutModal({
                 }}
                 className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
               >
-                Track in My Orders
+                {t('trackInOrdersBtn')}
               </button>
               <button
                 type="button"
                 onClick={handleClose}
                 className="px-5 py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl"
               >
-                Back to Menu
+                {t('backToMenuBtn')}
               </button>
             </div>
           </div>
@@ -315,13 +315,14 @@ export function CheckoutModal({
                       {t('estPickupLabel')}
                     </div>
                     <div className="font-display text-base font-extrabold text-white">
-                      {eta.estimatedPickupString}
+                      {translateEstimatedPickup(language, eta.estimatedPickupString)}
                     </div>
                   </div>
                 </div>
                 <div className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold whitespace-nowrap">
-                  Queue #{eta.queueNumber} — {eta.activeQueueCount}{' '}
-                  {eta.activeQueueCount === 1 ? 'order' : 'orders'} prepping
+                  {t('queuePrefix')} #{eta.queueNumber} — {eta.activeQueueCount}{' '}
+                  {eta.activeQueueCount === 1 ? t('orderSingular') : t('ordersPlural')}{' '}
+                  {t('preppingShort')}
                 </div>
               </div>
 
@@ -338,11 +339,11 @@ export function CheckoutModal({
                   <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                        1. Buyer Contact (Guest OK)
+                        {t('step1BuyerContact')}
                       </h3>
                       {!currentUser && (
                         <span className="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 text-[10px] font-bold">
-                          Guest Express
+                          {t('guestExpressTag')}
                         </span>
                       )}
                     </div>
@@ -359,7 +360,7 @@ export function CheckoutModal({
                           type="text"
                           value={buyerName}
                           onChange={(e) => setBuyerName(e.target.value)}
-                          placeholder="e.g., Ali Ahmad"
+                          placeholder={t('buyerNamePlaceholder')}
                           className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
@@ -387,7 +388,7 @@ export function CheckoutModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                        2. {t('pickupSpotLabel')} (RM 0.00 Self-Pickup)
+                        2. {t('pickupSpotLabel')} ({t('zeroPickupSuffix')})
                       </h3>
                       <span className="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
                         {store.campus}
@@ -419,7 +420,7 @@ export function CheckoutModal({
                   {/* Bag Summary */}
                   <div className="border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-2.5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Self-Pickup Summary
+                      {t('selfPickupSummaryTitle')}
                     </h3>
                     <div className="space-y-1.5">
                       {summary.items.map((item) => (
@@ -430,7 +431,7 @@ export function CheckoutModal({
                             </span>
                             {item.custom_note && (
                               <p className="text-[11px] text-amber-700 dark:text-amber-300 italic">
-                                Note: {item.custom_note}
+                                {t('notePrefix')} {item.custom_note}
                               </p>
                             )}
                           </div>
@@ -442,13 +443,13 @@ export function CheckoutModal({
                     </div>
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs">
                       <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                        <span>Self-Pickup Platform Fee</span>
+                        <span>{t('platformFeeLabel')}</span>
                         <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                           RM 0.00
                         </span>
                       </div>
                       <div className="flex justify-between text-sm font-extrabold text-slate-900 dark:text-white pt-1">
-                        <span>Total Payable</span>
+                        <span>{t('totalPayableLabel')}</span>
                         <span className="font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
                           {formatRM(summary.total_price)}
                         </span>
@@ -462,7 +463,7 @@ export function CheckoutModal({
                   <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-3">
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
                       <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-                      3. DuitNow QR
+                      {t('duitnowQrStep')}
                     </div>
 
                     <div className="bg-white rounded-2xl p-2 border border-rose-100 shadow-xs">
@@ -490,7 +491,7 @@ export function CheckoutModal({
                         <button
                           type="button"
                           onClick={() =>
-                            handleCopyText(summary.total_price.toFixed(2), 'Exact RM Amount')
+                            handleCopyText(summary.total_price.toFixed(2), t('exactRmLabel'))
                           }
                           className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
                         >
@@ -499,7 +500,7 @@ export function CheckoutModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleCopyText(bankAccountNumber, 'Account Number')}
+                          onClick={() => handleCopyText(bankAccountNumber, t('accountNumLabel'))}
                           className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
                         >
                           <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
@@ -514,12 +515,12 @@ export function CheckoutModal({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                         <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                        4. Payment Proof
+                        {t('paymentProofStep')}
                       </span>
                       {paymentProofUrl && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
                           <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          Attached
+                          {t('attachedLabel')}
                         </span>
                       )}
                     </div>
@@ -549,14 +550,16 @@ export function CheckoutModal({
                       <div className="p-2 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-3">
                         <img
                           src={paymentProofUrl}
-                          alt="Uploaded DuitNow receipt proof"
+                          alt="DuitNow receipt"
                           className="w-12 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
                         />
                         <div className="text-[11px] text-slate-600 dark:text-slate-300 flex-1">
                           <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                            Receipt Ready
+                            {t('receiptReadyTitle')}
                           </div>
-                          <div>AI OCR matches {formatRM(summary.total_price)}</div>
+                          <div>
+                            {t('aiOcrMatchNote')} {formatRM(summary.total_price)}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -568,7 +571,9 @@ export function CheckoutModal({
             {/* Sticky Footer */}
             <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">Total Payable</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('totalPayableLabel')}
+                </div>
                 <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white tabular-nums">
                   {formatRM(summary.total_price)}
                 </div>
@@ -579,7 +584,7 @@ export function CheckoutModal({
                   onClick={handleClose}
                   className="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 >
-                  Cancel
+                  {t('cancelBtn')}
                 </button>
                 <button
                   type="submit"

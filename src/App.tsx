@@ -1,6 +1,7 @@
 import { Compass, PlusCircle, RotateCcw, Sparkles, Ticket } from 'lucide-react';
 import { useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { BadgeCenterModal } from './components/BadgeCenterModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CreateStoreModal } from './components/CreateStoreModal';
@@ -68,6 +69,8 @@ export default function App() {
     submitReview,
     createStore,
     updateStore,
+    updateUserBadgePrefs,
+    updateStoreBadgePrefs,
     upgradeStoreToPro,
     toggleStoreOpen,
     addProduct,
@@ -83,6 +86,8 @@ export default function App() {
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [proModalOpen, setProModalOpen] = useState(false);
+  const [badgeModalOpen, setBadgeModalOpen] = useState(false);
+  const [badgeModalInitialTab, setBadgeModalInitialTab] = useState<'buyer' | 'seller'>('buyer');
   const [shareShopStore, setShareShopStore] = useState<Store | null>(null);
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
@@ -104,6 +109,11 @@ export default function App() {
       return;
     }
     setCreateStoreModalOpen(true);
+  };
+
+  const handleOpenBadgeModal = (tab: 'buyer' | 'seller' = 'buyer') => {
+    setBadgeModalInitialTab(tab);
+    setBadgeModalOpen(true);
   };
 
   const handleOpenReceipt = (order: Order, autoScan = false) => {
@@ -130,7 +140,7 @@ export default function App() {
     setSellerActiveStoreId(1);
     navigateTo('seller-dashboard');
     setExpressPinSignal((n) => n + 1);
-    addToast('POS Rapid PIN Keypad ready with #4821 — inspect items & hand over!', 'info');
+    addToast(t('toastTourPinReady'), 'info');
   };
 
   const receiptModalOrder =
@@ -145,6 +155,8 @@ export default function App() {
       <Navbar
         activePage={activePage}
         currentUser={currentUser}
+        stores={stores}
+        orders={orders}
         activeOrderCount={activeOrderCount}
         hasOwnedStores={userStores.length > 0}
         language={language}
@@ -157,12 +169,14 @@ export default function App() {
         onOpenAuth={handleOpenAuth}
         onOpenCreateStore={handleOpenCreateStore}
         onOpenProModal={() => setProModalOpen(true)}
+        onOpenBadgeModal={handleOpenBadgeModal}
         onSwitchDemoUser={switchDemoUser}
         onLogout={logout}
         onResetDemoData={resetDemoData}
       />
 
       <JudgeTourBanner
+        language={language}
         onTestExpressCheckout={handleTourExpressCheckout}
         onTestCreatorAiScanner={handleTourCreatorAiScanner}
         onTestRapidPinKeypad={handleTourRapidPinKeypad}
@@ -204,11 +218,13 @@ export default function App() {
             myOrders={myOrders}
             allOrders={orders}
             stores={stores}
+            currentUser={currentUser}
             language={language}
             onExploreMarketplace={() => navigateTo('marketplace')}
             onOpenReceipt={(order) => handleOpenReceipt(order, false)}
             onOpenReview={(order) => setReviewOrder(order)}
             onConfirmBuyerReceipt={confirmBuyerReceipt}
+            onOpenBadgeModal={handleOpenBadgeModal}
           />
         )}
 
@@ -238,6 +254,7 @@ export default function App() {
             onOpenCreateStore={handleOpenCreateStore}
             onOpenShareShop={(store) => setShareShopStore(store)}
             onOpenProModal={() => setProModalOpen(true)}
+            onOpenBadgeModal={handleOpenBadgeModal}
             onVisitStorefront={visitStore}
             onNotify={addToast}
           />
@@ -251,7 +268,7 @@ export default function App() {
             · {t('footerTagline')}
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <span>ILMUcode: Jom Bina · DuitNow QR &amp; Queue Self-Pickup</span>
+            <span>{t('footerHackathonLabel')}</span>
             <button
               type="button"
               onClick={resetDemoData}
@@ -329,6 +346,7 @@ export default function App() {
         key={`${authModalOpen}-${authInitialMode}`}
         isOpen={authModalOpen}
         initialMode={authInitialMode}
+        language={language}
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signIn}
         onRegisterPending={registerPendingUser}
@@ -340,6 +358,7 @@ export default function App() {
         key={`create-store-${createStoreModalOpen}-${currentUser?.id ?? 'guest'}`}
         isOpen={createStoreModalOpen}
         currentUser={currentUser}
+        language={language}
         onClose={() => setCreateStoreModalOpen(false)}
         onCreateStore={createStore}
         onRequireAuth={() => handleOpenAuth('signup')}
@@ -388,6 +407,7 @@ export default function App() {
         store={shareShopStore}
         products={products}
         orders={orders}
+        language={language}
         onClose={() => setShareShopStore(null)}
         onNotify={addToast}
       />
@@ -395,14 +415,29 @@ export default function App() {
       <ProUpgradeModal
         isOpen={proModalOpen}
         activeStore={activeSellerStore ?? selectedStore}
+        language={language}
         onClose={() => setProModalOpen(false)}
         onUpgradePlan={upgradeStoreToPro}
         onOpenCreateStore={handleOpenCreateStore}
       />
 
+      <BadgeCenterModal
+        isOpen={badgeModalOpen}
+        initialTab={badgeModalInitialTab}
+        currentUser={currentUser}
+        activeStore={activeSellerStore ?? selectedStore}
+        stores={stores}
+        orders={orders}
+        language={language}
+        onClose={() => setBadgeModalOpen(false)}
+        onUpdateUserBadgePrefs={updateUserBadgePrefs}
+        onUpdateStoreBadgePrefs={updateStoreBadgePrefs}
+      />
+
       <ReviewModal
         isOpen={reviewOrder !== null}
         order={reviewOrder}
+        language={language}
         onClose={() => setReviewOrder(null)}
         onSubmitReview={submitReview}
       />
@@ -410,6 +445,7 @@ export default function App() {
       <ReceiptLightboxModal
         order={receiptModalOrder}
         autoScanOnOpen={receiptAutoScan}
+        language={language}
         onClose={() => {
           setReceiptModalOrderId(null);
           setReceiptAutoScan(false);

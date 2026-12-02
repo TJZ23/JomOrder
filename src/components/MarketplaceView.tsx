@@ -11,12 +11,25 @@ import {
   ShieldCheck,
   Store as StoreIcon,
   TrendingUp,
+  Trophy,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { getTranslation } from '../data/i18n';
+import {
+  getTranslation,
+  translateStoreCategory,
+  translateVendorType,
+  translateWeekday,
+} from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type { Language, Order, Product, Store, StoreCategory, VendorType } from '../types/jomorder';
-import { aggregateWeeklySales, filterStores, formatRM } from '../utils/commerce';
+import {
+  aggregateWeeklySales,
+  computeCampusLeaderboard,
+  filterStores,
+  formatRM,
+  resolveStoreDisplayedBadge,
+} from '../utils/commerce';
+import { BadgeChip } from './BadgeChip';
 import { ProductImage } from './ProductImage';
 
 interface MarketplaceViewProps {
@@ -68,28 +81,10 @@ export function MarketplaceView({
     [stores, products, searchQuery, selectedCategory, selectedCampus, selectedVendorType]
   );
 
-  const campusStores = useMemo(
-    () =>
-      selectedCampus === 'All'
-        ? stores
-        : stores.filter((s) => s.campus === selectedCampus),
-    [stores, selectedCampus]
+  const campusLeaderboard = useMemo(
+    () => computeCampusLeaderboard(stores, orders, MALAYSIAN_UNIVERSITIES),
+    [stores, orders]
   );
-
-  const campusStoreIds = useMemo(
-    () => new Set(campusStores.map((s) => s.id)),
-    [campusStores]
-  );
-
-  const openStoresCount = campusStores.filter((s) => s.is_open).length;
-  const activeQueueCount = orders.filter(
-    (o) =>
-      campusStoreIds.has(o.store_id) &&
-      (o.status === 'Pending Verification' || o.status === 'Preparing')
-  ).length;
-  const completedCount = orders.filter(
-    (o) => campusStoreIds.has(o.store_id) && o.status === 'Completed'
-  ).length;
 
   const weeklySales = useMemo(
     () => aggregateWeeklySales(stores, selectedCampus),
@@ -144,38 +139,84 @@ export function MarketplaceView({
                   </button>
                 </div>
 
-                {/* Live Campus Pulse Strip */}
+                {/* Live Inter-University Comparison Leaderboard (Replaces old 3-cell counter grid) */}
                 <div className="pt-5 border-t border-white/15">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/90 mb-2.5 flex items-center justify-between">
-                    <span>{t('livePulseTitle')}</span>
-                    <span className="font-mono text-amber-300">
-                      {selectedCampus === 'All' ? t('allCampuses') : selectedCampus}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                      <div>
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-200">
+                          {t('campusLeaderboardTitle')}
+                        </div>
+                        <div className="text-[11px] text-emerald-200/75">
+                          {t('campusLeaderboardSubtitle')}
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedCampus !== 'All' && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectCampus('All')}
+                        className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-amber-300 text-[11px] font-bold transition-colors"
+                      >
+                        {t('leaderboardShowAll')}
+                      </button>
+                    )}
                   </div>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <div className="text-2xl font-bold font-mono text-white tabular-nums">
-                        {openStoresCount}
-                      </div>
-                      <div className="text-xs text-emerald-200/85 mt-0.5">
-                        {t('activeVendorsLabel')}
-                      </div>
+
+                  <div className="rounded-2xl bg-slate-950/35 border border-white/15 overflow-hidden">
+                    <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-emerald-200/75 border-b border-white/10">
+                      <div className="col-span-5">{t('leaderboardColCampus')}</div>
+                      <div className="col-span-2 text-center">{t('leaderboardColVendors')}</div>
+                      <div className="col-span-2 text-center">{t('leaderboardColQueue')}</div>
+                      <div className="col-span-3 text-right">{t('leaderboardColWeekly')}</div>
                     </div>
-                    <div>
-                      <div className="text-2xl font-bold font-mono text-amber-300 tabular-nums">
-                        {activeQueueCount}
-                      </div>
-                      <div className="text-xs text-emerald-200/85 mt-0.5">
-                        {t('liveQueueOrdersLabel')}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-2xl font-bold font-mono text-white tabular-nums">
-                        {completedCount}
-                      </div>
-                      <div className="text-xs text-emerald-200/85 mt-0.5">
-                        {t('completedTodayLabel')}
-                      </div>
+
+                    <div className="divide-y divide-white/10">
+                      {campusLeaderboard.map((entry, idx) => {
+                        const isSelected = selectedCampus === entry.campus;
+                        return (
+                          <button
+                            key={entry.campus}
+                            type="button"
+                            onClick={() =>
+                              onSelectCampus(isSelected ? 'All' : entry.campus)
+                            }
+                            className={`w-full grid grid-cols-12 gap-2 px-3 py-2 text-xs items-center text-left transition-colors ${
+                              isSelected
+                                ? 'bg-amber-400/20 text-amber-200'
+                                : 'hover:bg-white/10 text-emerald-50'
+                            }`}
+                          >
+                            <div className="col-span-5 flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-md font-mono text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                                  idx === 0
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : idx === 1
+                                      ? 'bg-slate-200 text-slate-900'
+                                      : idx === 2
+                                        ? 'bg-amber-700 text-amber-100'
+                                        : 'bg-white/15 text-emerald-100'
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <span className="font-bold truncate">{entry.short_name}</span>
+                            </div>
+                            <div className="col-span-2 text-center font-mono tabular-nums">
+                              {entry.active_vendors}
+                            </div>
+                            <div className="col-span-2 text-center font-mono text-amber-300 font-bold tabular-nums">
+                              {entry.active_queue_orders}
+                            </div>
+                            <div className="col-span-3 text-right font-mono font-bold tabular-nums text-white">
+                              {formatRM(entry.weekly_gmv_rm)}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -194,13 +235,13 @@ export function MarketplaceView({
                     {formatRM(totalWeeklyRevenue)}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Direct DuitNow QR self-pickup GMV (Mon–Sun)
+                    {t('weeklySalesSub')}
                   </p>
                 </div>
 
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold whitespace-nowrap">
                   <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-                  Peak: {peakDayPoint.day}
+                  {t('peakPrefix')} {translateWeekday(language, peakDayPoint.day)}
                 </span>
               </div>
 
@@ -209,12 +250,13 @@ export function MarketplaceView({
                 <div
                   className="grid grid-cols-7 gap-2 items-end h-40 pt-6"
                   role="img"
-                  aria-label="Weekly self-pickup revenue bar chart from Monday to Sunday"
+                  aria-label={t('weeklySalesTitle')}
                 >
                   {weeklySales.map((point) => {
                     const heightPct = Math.max(12, Math.round((point.amount_rm / maxWeeklySale) * 100));
                     const isPeak = point.day === peakDayPoint.day;
                     const isHovered = hoveredDay === point.day;
+                    const dayLabel = translateWeekday(language, point.day);
 
                     return (
                       <button
@@ -225,11 +267,11 @@ export function MarketplaceView({
                         onFocus={() => setHoveredDay(point.day)}
                         onBlur={() => setHoveredDay(null)}
                         className="group flex flex-col items-center justify-end h-full focus:outline-none relative"
-                        aria-label={`${point.day}: ${formatRM(point.amount_rm)}`}
+                        aria-label={`${dayLabel}: ${formatRM(point.amount_rm)}`}
                       >
                         {isHovered && (
                           <span className="absolute -top-2 px-1.5 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-mono text-[10px] font-bold whitespace-nowrap shadow-sm z-10 tabular-nums">
-                            {formatRM(point.amount_rm)}
+                            {dayLabel} · {formatRM(point.amount_rm)}
                           </span>
                         )}
                         <div className="w-full flex-1 flex items-end">
@@ -251,7 +293,7 @@ export function MarketplaceView({
                               : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
-                          {point.day}
+                          {dayLabel}
                         </span>
                       </button>
                     );
@@ -265,7 +307,7 @@ export function MarketplaceView({
                   {t('peakRushHour')}
                 </span>
                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  {formatRM(peakDayPoint.amount_rm)} best day
+                  {formatRM(peakDayPoint.amount_rm)} · {t('bestDaySuffix')}
                 </span>
               </div>
             </div>
@@ -291,7 +333,7 @@ export function MarketplaceView({
               aria-hidden="true"
             />
             <label htmlFor="store-search" className="sr-only">
-              Search vendors, campuses, or menu items
+              {t('searchPlaceholder')}
             </label>
             <input
               id="store-search"
@@ -306,7 +348,7 @@ export function MarketplaceView({
 
         {/* University Campus Filter Strip */}
         <div className="pt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by university campus">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('campusLabel')}>
             <button
               type="button"
               onClick={() => onSelectCampus('All')}
@@ -340,7 +382,7 @@ export function MarketplaceView({
 
           {/* Vendor Type + Category Filter Row */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label="Filter by vendor type">
+            <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label={t('vendorTypeLabel')}>
               {(
                 [
                   { value: 'All' as const, label: t('vendorTypeAll') },
@@ -363,7 +405,7 @@ export function MarketplaceView({
               ))}
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label="Filter by category">
+            <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label={t('categoryLabel')}>
               {CATEGORY_FILTERS.map((cat) => {
                 const active = selectedCategory === cat;
                 return (
@@ -377,7 +419,7 @@ export function MarketplaceView({
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {cat === 'All' ? t('categoryAll') : cat}
+                    {translateStoreCategory(language, cat)}
                   </button>
                 );
               })}
@@ -390,10 +432,10 @@ export function MarketplaceView({
           <div className="mt-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center">
             <StoreIcon className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" aria-hidden="true" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              No matching campus vendors
+              {t('noMatchingVendors')}
             </h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-              Clear your search or switch university campus / category filters to view all self-pickup stalls.
+              {t('noMatchingVendorsDesc')}
             </p>
             <button
               type="button"
@@ -405,7 +447,7 @@ export function MarketplaceView({
               }}
               className="mt-4 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 rounded-xl transition-colors"
             >
-              Show All Campuses &amp; Vendors
+              {t('showAllVendorsBtn')}
             </button>
           </div>
         ) : (
@@ -421,6 +463,7 @@ export function MarketplaceView({
                   o.store_id === store.id &&
                   (o.status === 'Pending Verification' || o.status === 'Preparing')
               ).length;
+              const storeBadge = resolveStoreDisplayedBadge(store, orders);
 
               return (
                 <article
@@ -448,7 +491,7 @@ export function MarketplaceView({
                         ))
                       ) : (
                         <div className="col-span-2 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-                          New campus vendor — menu loading soon
+                          {t('newVendorMenuSoon')}
                         </div>
                       )}
                     </div>
@@ -457,7 +500,7 @@ export function MarketplaceView({
                       {/* Clean Unboxed Metadata Row + Single Status */}
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-emerald-700 dark:text-emerald-400 font-bold truncate">
-                          {store.campus} · {store.category}
+                          {store.campus} · {translateStoreCategory(language, store.category)}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-lg font-bold whitespace-nowrap shrink-0 ${
@@ -466,19 +509,19 @@ export function MarketplaceView({
                               : 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300'
                           }`}
                         >
-                          {store.is_open ? 'Open' : t('shopPaused')}
+                          {store.is_open ? t('statusOpenShort') : t('shopPaused')}
                         </span>
                       </div>
 
                       <div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
                             {store.store_name}
                           </h3>
                           {store.is_pro_member && (
                             <Crown
                               className="w-4 h-4 text-amber-500 shrink-0"
-                              aria-label="Pro Creator Merchant"
+                              aria-label={t('proVerifiedLabel')}
                             />
                           )}
                         </div>
@@ -493,7 +536,8 @@ export function MarketplaceView({
                           {store.seller_name}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{store.vendor_type}</span>
+                        <span>{translateVendorType(language, store.vendor_type)}</span>
+                        {storeBadge && <BadgeChip badge={storeBadge} language={language} compact />}
                       </div>
 
                       <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3 space-y-1.5 text-xs">
@@ -501,17 +545,21 @@ export function MarketplaceView({
                           <span className="inline-flex items-center gap-1.5">
                             <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
                             <span className="truncate max-w-[170px]">
-                              {store.pickup_locations[0] ?? 'Campus Pickup'}
+                              {store.pickup_locations[0] ?? t('selfPickupLabel')}
                             </span>
                           </span>
                           <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                            ~{store.base_prep_time_minutes}m prep
+                            ~{store.base_prep_time_minutes}{t('minsShort')} {t('prepShort')}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          <span>{availableProducts.length} items ready</span>
                           <span>
-                            {liveQueue} {liveQueue === 1 ? 'order' : 'orders'} in queue
+                            {availableProducts.length} {t('itemsReadySuffix')}
+                          </span>
+                          <span>
+                            {liveQueue}{' '}
+                            {liveQueue === 1 ? t('orderSingular') : t('ordersPlural')}{' '}
+                            {t('inQueueSuffix')}
                           </span>
                         </div>
                       </div>
@@ -522,13 +570,13 @@ export function MarketplaceView({
                     <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {storeProducts.length > 0 ? (
                         <>
-                          From{' '}
+                          {t('fromPrice')}{' '}
                           <span className="font-bold text-slate-900 dark:text-white font-mono text-sm">
                             {formatRM(startingPrice)}
                           </span>
                         </>
                       ) : (
-                        <span>Self-pickup</span>
+                        <span>{t('selfPickupLabel')}</span>
                       )}
                     </div>
                     <button

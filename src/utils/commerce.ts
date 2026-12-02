@@ -1,15 +1,20 @@
 import type {
+  AchievementBadge,
   AIReceiptScanResult,
+  CampusLeaderboardEntry,
   CartMap,
   CartNotesMap,
   CompletedBy,
+  DailyBreakdownOrderEntry,
   DailySalePoint,
+  DailySalesBreakdown,
   Order,
   OrderItem,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  UserProfile,
   VendorType,
 } from '../types/jomorder';
 
@@ -797,4 +802,367 @@ export function resolveStorePickupLocations(store: Pick<Store, 'campus' | 'picku
     return getCampusDefaultPickupSpots(store.campus);
   }
   return cleaned;
+}
+
+const CAMPUS_SHORT_NAME_MAP: Record<string, string> = {
+  'Universiti Malaya (UM)': 'UM',
+  'Universiti Teknologi MARA (UiTM)': 'UiTM',
+  'Universiti Tunku Abdul Rahman (UTAR)': 'UTAR',
+  'Sunway University / Monash': 'Sunway',
+  "Taylor's University": "Taylor's",
+  'Universiti Sains Malaysia (USM)': 'USM',
+};
+
+export function getCampusShortName(campus: string): string {
+  if (CAMPUS_SHORT_NAME_MAP[campus]) return CAMPUS_SHORT_NAME_MAP[campus];
+  const parenMatch = campus.match(/\(([^)]+)\)/);
+  if (parenMatch) return parenMatch[1];
+  return campus.split(' ')[0] ?? campus;
+}
+
+export function computeCampusLeaderboard(
+  stores: Store[],
+  orders: Order[],
+  campuses: readonly string[]
+): CampusLeaderboardEntry[] {
+  const allCampusSet = new Set<string>([...campuses, ...stores.map((s) => s.campus)]);
+  const entries: CampusLeaderboardEntry[] = [];
+
+  for (const campus of allCampusSet) {
+    const campusStores = stores.filter((s) => s.campus === campus);
+    const storeIds = new Set(campusStores.map((s) => s.id));
+    const campusOrders = orders.filter((o) => storeIds.has(o.store_id));
+
+    const activeVendors = campusStores.filter((s) => s.is_open).length;
+    const activeQueueOrders = campusOrders.filter(
+      (o) =>
+        o.status === 'Pending Verification' ||
+        o.status === 'Preparing' ||
+        o.status === 'Ready for Pickup'
+    ).length;
+    const completedOrders = campusOrders.filter((o) => o.status === 'Completed').length;
+
+    const storeWeeklyTotals = campusStores.map((store) => ({
+      name: store.store_name,
+      total: (store.weekly_sales ?? []).reduce((sum, pt) => sum + pt.amount_rm, 0),
+    }));
+    const weeklyGmv = storeWeeklyTotals.reduce((sum, s) => sum + s.total, 0);
+    storeWeeklyTotals.sort((a, b) => b.total - a.total);
+
+    entries.push({
+      campus,
+      short_name: getCampusShortName(campus),
+      active_vendors: activeVendors,
+      total_vendors: campusStores.length,
+      active_queue_orders: activeQueueOrders,
+      completed_orders: completedOrders,
+      weekly_gmv_rm: Math.round(weeklyGmv * 100) / 100,
+      top_store_name: storeWeeklyTotals[0]?.name ?? null,
+    });
+  }
+
+  return entries.sort((a, b) => {
+    if (b.weekly_gmv_rm !== a.weekly_gmv_rm) return b.weekly_gmv_rm - a.weekly_gmv_rm;
+    if (b.active_vendors !== a.active_vendors) return b.active_vendors - a.active_vendors;
+    if (b.active_queue_orders !== a.active_queue_orders) {
+      return b.active_queue_orders - a.active_queue_orders;
+    }
+    return a.short_name.localeCompare(b.short_name);
+  });
+}
+
+export const BUYER_BADGE_SPECS = [
+  { id: 'first_pickup', tier: 'bronze' as const, min_orders: 1, min_amount_rm: 10 },
+  { id: 'regular_foodie', tier: 'silver' as const, min_orders: 3, min_amount_rm: 35 },
+  { id: 'campus_vip', tier: 'gold' as const, min_orders: 5, min_amount_rm: 80 },
+  { id: 'legend_patron', tier: 'legend' as const, min_orders: 10, min_amount_rm: 180 },
+];
+
+export const SELLER_BADGE_SPECS = [
+  { id: 'rising_booth', tier: 'bronze' as const, min_orders: 1, min_amount_rm: 50 },
+  { id: 'crowd_favorite', tier: 'silver' as const, min_orders: 10, min_amount_rm: 500 },
+  { id: 'top_campus_earner', tier: 'gold' as const, min_orders: 25, min_amount_rm: 1500 },
+  { id: 'cottage_champion', tier: 'legend' as const, min_orders: 55, min_amount_rm: 2000 },
+];
+
+function computeBadgeProgress(
+  currentOrders: number,
+  currentAmountRm: number,
+  minOrders: number,
+  minAmountRm: number
+): { unlocked: boolean; progress_pct: number } {
+  const unlocked = currentOrders >= minOrders || currentAmountRm >= minAmountRm;
+  if (unlocked) {
+    return { unlocked: true, progress_pct: 100 };
+  }
+  const orderRatio = minOrders > 0 ? currentOrders / minOrders : 0;
+  const amountRatio = minAmountRm > 0 ? currentAmountRm / minAmountRm : 0;
+  return {
+    unlocked: false,
+    progress_pct: Math.min(99, Math.round(Math.max(orderRatio, amountRatio) * 100)),
+  };
+}
+
+export function evaluateBuyerBadges(userId: string | null, orders: Order[]): AchievementBadge[] {
+  const buyerOrders = userId
+    ? orders.filter((o) => o.buyer_id === userId && o.status !== 'Rejected')
+    : [];
+  const currentOrders = buyerOrders.length;
+  const currentAmountRm =
+    Math.round(buyerOrders.reduce((sum, o) => sum + o.total_price, 0) * 100) / 100;
+
+  return BUYER_BADGE_SPECS.map((spec) => {
+    const { unlocked, progress_pct } = computeBadgeProgress(
+      currentOrders,
+      currentAmountRm,
+      spec.min_orders,
+      spec.min_amount_rm
+    );
+    return {
+      id: spec.id,
+      scope: 'buyer',
+      tier: spec.tier,
+      min_orders: spec.min_orders,
+      min_amount_rm: spec.min_amount_rm,
+      unlocked,
+      current_orders: currentOrders,
+      current_amount_rm: currentAmountRm,
+      progress_pct,
+    };
+  });
+}
+
+export function evaluateSellerBadges(store: Store | null, orders: Order[]): AchievementBadge[] {
+  if (!store) {
+    return SELLER_BADGE_SPECS.map((spec) => ({
+      id: spec.id,
+      scope: 'seller',
+      tier: spec.tier,
+      min_orders: spec.min_orders,
+      min_amount_rm: spec.min_amount_rm,
+      unlocked: false,
+      current_orders: 0,
+      current_amount_rm: 0,
+      progress_pct: 0,
+    }));
+  }
+
+  const validStoreOrders = orders.filter((o) => o.store_id === store.id && o.status !== 'Rejected');
+  const liveAmount = validStoreOrders.reduce((sum, o) => sum + o.total_price, 0);
+  const weeklyAmount = (store.weekly_sales ?? []).reduce((sum, pt) => sum + pt.amount_rm, 0);
+
+  const currentAmountRm = Math.round(Math.max(liveAmount, weeklyAmount) * 100) / 100;
+  const historicalOrderEstimate = weeklyAmount > 0 ? Math.max(1, Math.round(weeklyAmount / 35)) : 0;
+  const currentOrders = Math.max(validStoreOrders.length, historicalOrderEstimate);
+
+  return SELLER_BADGE_SPECS.map((spec) => {
+    const { unlocked, progress_pct } = computeBadgeProgress(
+      currentOrders,
+      currentAmountRm,
+      spec.min_orders,
+      spec.min_amount_rm
+    );
+    return {
+      id: spec.id,
+      scope: 'seller',
+      tier: spec.tier,
+      min_orders: spec.min_orders,
+      min_amount_rm: spec.min_amount_rm,
+      unlocked,
+      current_orders: currentOrders,
+      current_amount_rm: currentAmountRm,
+      progress_pct,
+    };
+  });
+}
+
+export function resolveStoreDisplayedBadge(
+  store: Store | null,
+  orders: Order[]
+): AchievementBadge | null {
+  if (!store || store.show_badge === false) return null;
+  const badges = evaluateSellerBadges(store, orders);
+  const unlocked = badges.filter((b) => b.unlocked);
+  if (unlocked.length === 0) return null;
+  if (store.equipped_badge_id) {
+    const preferred = unlocked.find((b) => b.id === store.equipped_badge_id);
+    if (preferred) return preferred;
+  }
+  return unlocked[unlocked.length - 1];
+}
+
+export function resolveUserDisplayedBadge(
+  user: UserProfile | null,
+  stores: Store[],
+  orders: Order[]
+): AchievementBadge | null {
+  if (!user || user.show_badge === false) return null;
+  const userStore = stores.find((s) => s.owner_id === user.id) ?? null;
+  const buyerBadges = evaluateBuyerBadges(user.id, orders);
+  const sellerBadges = userStore ? evaluateSellerBadges(userStore, orders) : [];
+
+  const unlockedPool =
+    user.role === 'seller' && sellerBadges.some((b) => b.unlocked)
+      ? [...sellerBadges.filter((b) => b.unlocked), ...buyerBadges.filter((b) => b.unlocked)]
+      : [...buyerBadges.filter((b) => b.unlocked), ...sellerBadges.filter((b) => b.unlocked)];
+
+  if (unlockedPool.length === 0) return null;
+  if (user.equipped_badge_id) {
+    const preferred = unlockedPool.find((b) => b.id === user.equipped_badge_id);
+    if (preferred) return preferred;
+  }
+  return unlockedPool[unlockedPool.length - 1];
+}
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const ORDERED_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+export function getWeekdayKeyFromIso(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Mon';
+  return WEEKDAY_NAMES[date.getDay()] ?? 'Mon';
+}
+
+const SAMPLE_CAMPUS_BUYERS = [
+  { name: 'Aina Sofea', phone: '60124457788' },
+  { name: 'Wei Jie Lim', phone: '60178891122' },
+  { name: 'Farah Nadia', phone: '60193345566' },
+  { name: 'Kavitha Nair', phone: '60167723344' },
+  { name: 'Daniel Chong', phone: '60115567788' },
+  { name: 'Syafiqah Azman', phone: '60182239900' },
+];
+
+export function computeStoreDailyBreakdown(
+  store: Store,
+  orders: Order[],
+  products: Product[],
+  day: string
+): DailySalesBreakdown {
+  const dayPoint = (store.weekly_sales ?? []).find((d) => d.day === day);
+  const baselineAmount = dayPoint?.amount_rm ?? 0;
+
+  const liveDayOrders = orders.filter(
+    (o) =>
+      o.store_id === store.id &&
+      o.status !== 'Rejected' &&
+      getWeekdayKeyFromIso(o.created_at) === day
+  );
+
+  const entries: DailyBreakdownOrderEntry[] = liveDayOrders.map((order) => ({
+    id: order.id,
+    pickup_pin: order.pickup_pin,
+    buyer_name: order.buyer_name,
+    buyer_phone: order.buyer_phone,
+    pickup_spot: order.pickup_spot,
+    items_summary: order.items.map((i) => `${i.qty}x ${i.name}`).join(', '),
+    units_count: order.items.reduce((sum, i) => sum + i.qty, 0),
+    total_price: order.total_price,
+    status: order.status,
+    created_at: order.created_at,
+    is_live_order: true,
+    live_order: order,
+  }));
+
+  const liveTotal = liveDayOrders.reduce((sum, o) => sum + o.total_price, 0);
+  const remainingAmount = Math.max(0, Math.round((baselineAmount - liveTotal) * 100) / 100);
+
+  if (remainingAmount > 0) {
+    const storeProducts = products.filter((p) => p.store_id === store.id);
+    const pickupSpots = resolveStorePickupLocations(store);
+    const dayIndex = Math.max(0, ORDERED_WEEKDAYS.indexOf(day as (typeof ORDERED_WEEKDAYS)[number]));
+    const targetSyntheticCount = Math.max(
+      1,
+      Math.min(6, Math.round(remainingAmount / 35))
+    );
+
+    let allocated = 0;
+    for (let i = 0; i < targetSyntheticCount; i++) {
+      const isLast = i === targetSyntheticCount - 1;
+      const portion = isLast
+        ? Math.round((remainingAmount - allocated) * 100) / 100
+        : Math.round((remainingAmount / targetSyntheticCount) * 100) / 100;
+      allocated += portion;
+
+      const buyer = SAMPLE_CAMPUS_BUYERS[(dayIndex + i + store.id) % SAMPLE_CAMPUS_BUYERS.length];
+      const primaryProduct =
+        storeProducts.length > 0
+          ? storeProducts[(i + dayIndex) % storeProducts.length]
+          : null;
+      const unitPrice = primaryProduct?.price ?? 7.5;
+      const unitsCount = Math.max(1, Math.round(portion / unitPrice));
+      const spot = pickupSpots[(i + dayIndex) % pickupSpots.length] ?? 'Campus Pickup Booth';
+      const pin = String(2100 + ((store.id * 317 + dayIndex * 97 + i * 53) % 7800));
+      const syntheticHour = 11 + ((i * 2 + dayIndex) % 7);
+      const syntheticMinute = (i * 15 + 10) % 60;
+      const dayNumber = 23 + dayIndex;
+      const isoDate = `2026-11-${String(dayNumber).padStart(2, '0')}T${String(syntheticHour).padStart(2, '0')}:${String(syntheticMinute).padStart(2, '0')}:00.000Z`;
+
+      entries.push({
+        id: store.id * 1000 + dayIndex * 20 + i + 1,
+        pickup_pin: pin,
+        buyer_name: buyer.name,
+        buyer_phone: buyer.phone,
+        pickup_spot: spot,
+        items_summary: primaryProduct
+          ? `${unitsCount}x ${primaryProduct.name}`
+          : `${unitsCount}x Campus Pickup Bundle`,
+        units_count: unitsCount,
+        total_price: portion,
+        status: 'Completed',
+        created_at: isoDate,
+        is_live_order: false,
+      });
+    }
+  }
+
+  const totalRm = Math.round(entries.reduce((sum, e) => sum + e.total_price, 0) * 100) / 100;
+  const ordersCount = entries.length;
+  const unitsSold = entries.reduce((sum, e) => sum + e.units_count, 0);
+  const avgOrderRm = ordersCount > 0 ? Math.round((totalRm / ordersCount) * 100) / 100 : 0;
+
+  const spotCounts = new Map<string, number>();
+  for (const entry of entries) {
+    spotCounts.set(entry.pickup_spot, (spotCounts.get(entry.pickup_spot) ?? 0) + 1);
+  }
+  let topSpot = resolveStorePickupLocations(store)[0] ?? '-';
+  let bestCount = -1;
+  for (const [spot, count] of spotCounts.entries()) {
+    if (count > bestCount) {
+      bestCount = count;
+      topSpot = spot;
+    }
+  }
+
+  return {
+    day,
+    total_rm: totalRm,
+    orders_count: ordersCount,
+    units_sold: unitsSold,
+    avg_order_rm: avgOrderRm,
+    top_pickup_spot: topSpot,
+    orders: entries,
+  };
+}
+
+export interface StoreWeeklyChartPoint {
+  day: string;
+  amount_rm: number;
+  orders_count: number;
+  units_sold: number;
+}
+
+export function getStoreWeeklyChartPoints(
+  store: Store,
+  orders: Order[],
+  products: Product[]
+): StoreWeeklyChartPoint[] {
+  return ORDERED_WEEKDAYS.map((day) => {
+    const breakdown = computeStoreDailyBreakdown(store, orders, products, day);
+    return {
+      day,
+      amount_rm: breakdown.total_rm,
+      orders_count: breakdown.orders_count,
+      units_sold: breakdown.units_sold,
+    };
+  });
 }

@@ -48,9 +48,7 @@ export function PrepSheetTab({
     }
     setCopiedChannel(channel);
     onNotify(
-      channel === 'wa'
-        ? 'Copied WhatsApp Queue Broadcast!'
-        : 'Copied Telegram Campus Channel update!',
+      channel === 'wa' ? t('toastCopiedWaBroadcast') : t('toastCopiedTgPost'),
       'success'
     );
     window.setTimeout(() => setCopiedChannel(null), 2000);
@@ -67,18 +65,18 @@ export function PrepSheetTab({
               {t('kitchenPrepSummaryTitle')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Aggregated batch totals across {activeOrdersCount} active{' '}
-              {activeOrdersCount === 1 ? 'order' : 'orders'}.
+              {t('aggregatedBatchPrefix')} {activeOrdersCount} {t('activeWord')}{' '}
+              {activeOrdersCount === 1 ? t('orderSingular') : t('ordersPlural')}.
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold tabular-nums">
-            {prepItems.reduce((sum, item) => sum + item.total_qty, 0)} total units to pack
+            {prepItems.reduce((sum, item) => sum + item.total_qty, 0)} {t('totalUnitsToPackSuffix')}
           </span>
         </div>
 
         {prepItems.length === 0 ? (
           <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-            No active items to prep right now. Completed &amp; rejected orders are excluded.
+            {t('noPrepItemsMsg')}
           </div>
         ) : (
           <div className="space-y-3">
@@ -118,7 +116,8 @@ export function PrepSheetTab({
                         {item.name}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Across {item.order_count} {item.order_count === 1 ? 'order' : 'orders'}
+                        {t('acrossPrefix')} {item.order_count}{' '}
+                        {item.order_count === 1 ? t('orderSingular') : t('ordersPlural')}
                       </div>
                       {item.notes.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -151,11 +150,11 @@ export function PrepSheetTab({
           <div className="flex items-center gap-2">
             <MessageCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Queue &amp; Campus Broadcasts
+              {t('queueBroadcastTitle')}
             </h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Copy formatted queue updates for hostel WhatsApp groups or Telegram campus channels.
+            {t('queueBroadcastDesc')}
           </p>
 
           <pre className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-64 overflow-y-auto">
@@ -174,7 +173,7 @@ export function PrepSheetTab({
             ) : (
               <Copy className="w-4 h-4" aria-hidden="true" />
             )}
-            {copiedChannel === 'wa' ? 'WhatsApp Broadcast Copied!' : 'Copy WhatsApp Broadcast'}
+            {copiedChannel === 'wa' ? t('whatsappCopiedBtn') : t('copyWhatsappBroadcastBtn')}
           </button>
 
           <button
@@ -187,7 +186,7 @@ export function PrepSheetTab({
             ) : (
               <Send className="w-4 h-4" aria-hidden="true" />
             )}
-            {copiedChannel === 'tg' ? 'Telegram Post Copied!' : 'Copy Telegram Channel Post'}
+            {copiedChannel === 'tg' ? t('telegramCopiedBtn') : t('copyTelegramPostBtn')}
           </button>
         </div>
       </div>
