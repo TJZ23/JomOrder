@@ -164,13 +164,13 @@ export function DailySalesModal({
             <div className="space-y-3">
               {breakdown.orders.map((entry) => (
                 <div
-                  key={`${entry.id}-${entry.pickup_pin}`}
+                  key={`${entry.id}-${entry.created_at}`}
                   className="bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2 py-0.5 rounded-lg bg-slate-950 text-amber-300 font-mono text-xs font-extrabold tabular-nums">
-                        #{entry.pickup_pin}
+                        #{entry.id}
                       </span>
                       <span className="text-sm font-bold text-slate-900 dark:text-white">
                         {entry.buyer_name}

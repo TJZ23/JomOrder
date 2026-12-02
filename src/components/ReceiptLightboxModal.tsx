@@ -83,7 +83,7 @@ export function ReceiptLightboxModal({
               {t('receiptScannerTitle')} · {t('orderLabel')} #{order.id}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {order.buyer_name} ({t('pickupPinLabel')} #{order.pickup_pin}) ·{' '}
+              {order.buyer_name} ({t('orderLabel')} #{order.id}) ·{' '}
               {t('receiptExpectedLabel')}{' '}
               <strong className="font-mono text-slate-900 dark:text-white">
                 {formatRM(order.total_price)}

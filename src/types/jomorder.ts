@@ -162,6 +162,8 @@ export interface Order {
   total_price: number;
   payment_proof_url: string;
   status: OrderStatus;
+  previous_status?: OrderStatus;
+  initial_estimated_pickup_time?: string;
   completed_by: CompletedBy;
   ai_scan_result?: AIReceiptScanResult;
   has_review?: boolean;

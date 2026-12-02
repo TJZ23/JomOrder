@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getTranslation } from '../data/i18n';
+import { getTranslation, translateOrderStatus } from '../data/i18n';
 import {
   MALAYSIAN_UNIVERSITIES,
   SEED_ORDERS,
@@ -32,7 +32,9 @@ import type {
 import {
   adjustProductStock,
   generateAiReceiptReport,
+  getAllCampuses,
   getCampusDefaultPickupSpots,
+  getPreviousOrderStatus,
   isMalaysianStudentEmail,
   normalizeMalaysianPhone,
   placeOrderTransition,
@@ -127,6 +129,11 @@ export function useJomOrderState() {
   const userStores = useMemo(
     () => (currentUser ? stores.filter((s) => s.owner_id === currentUser.id) : []),
     [stores, currentUser]
+  );
+
+  const availableCampuses = useMemo(
+    () => getAllCampuses(stores, MALAYSIAN_UNIVERSITIES, users),
+    [stores, users]
   );
 
   const activeSellerStore = useMemo(() => {
@@ -341,10 +348,13 @@ export function useJomOrderState() {
       }
       clearStoreCart(params.store.id);
       addToast(
-        `${getTranslation(language, 'toastOrderPlaced')} #${result.newOrder.id} · ${getTranslation(
+        `${getTranslation(language, 'toastOrderPlaced')} ${getTranslation(
+          language,
+          'orderLabel'
+        )} #${result.newOrder.id} · ${getTranslation(
           language,
           'queuePrefix'
-        )} #${result.newOrder.queue_number} · PIN #${result.newOrder.pickup_pin}`,
+        )} #${result.newOrder.queue_number}`,
         'success'
       );
       return result.newOrder;
@@ -354,6 +364,12 @@ export function useJomOrderState() {
 
   const updateOrderStatus = useCallback(
     (orderId: number, nextStatus: OrderStatus, completedBy?: CompletedBy) => {
+      const existingOrder = orders.find((o) => o.id === orderId);
+      const isRevert =
+        existingOrder !== undefined &&
+        (nextStatus === 'Pending Verification' ||
+          getPreviousOrderStatus(existingOrder) === nextStatus);
+
       const result = updateOrderStatusTransition({
         orderId,
         nextStatus,
@@ -364,7 +380,15 @@ export function useJomOrderState() {
       setOrders(result.orders);
       setProducts(result.products);
       const orderTag = `${getTranslation(language, 'orderLabel')} #${orderId}`;
-      if (nextStatus === 'Preparing') {
+      if (isRevert) {
+        addToast(
+          `${orderTag} ${getTranslation(language, 'toastOrderRevertedPrefix')} ${translateOrderStatus(
+            language,
+            nextStatus
+          )}.`,
+          'info'
+        );
+      } else if (nextStatus === 'Preparing') {
         addToast(`${orderTag} ${getTranslation(language, 'toastOrderPreparing')}`, 'success');
       } else if (nextStatus === 'Ready for Pickup') {
         addToast(`${orderTag} ${getTranslation(language, 'toastOrderReady')}`, 'success');
@@ -538,7 +562,7 @@ export function useJomOrderState() {
       telegram_handle?: string;
     }): Store | null => {
       if (!currentUser) return null;
-      const resolvedCampus = input.campus || currentUser.campus || MALAYSIAN_UNIVERSITIES[0];
+      const resolvedCampus = input.campus.trim() || currentUser.campus || MALAYSIAN_UNIVERSITIES[0];
       const resolvedPickups = resolveStorePickupLocations({
         campus: resolvedCampus,
         pickup_locations:
@@ -829,6 +853,7 @@ export function useJomOrderState() {
     toggleTheme,
     selectedCampus,
     setSelectedCampus,
+    availableCampuses,
     toasts,
     dismissToast,
     addToast,

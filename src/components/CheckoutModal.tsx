@@ -250,13 +250,13 @@ export function CheckoutModal({
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 text-xs font-bold mb-2">
                 <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-                {t('orderLabel')} #{confirmedOrder.id} · {t('queuePrefix')} #{confirmedOrder.queue_number}
+                {t('queuePrefix')} #{confirmedOrder.queue_number} · {confirmedOrder.store_name}
               </span>
               <h3 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
                 {t('showPinPrompt')}
               </h3>
-              <div className="mt-4 inline-block px-8 py-4 rounded-3xl bg-slate-950 text-amber-300 font-mono text-4xl font-extrabold tracking-[0.2em] shadow-lg">
-                #{confirmedOrder.pickup_pin}
+              <div className="mt-4 inline-block px-8 py-4 rounded-3xl bg-slate-950 text-amber-300 font-mono text-4xl font-extrabold tracking-[0.15em] shadow-lg">
+                #{confirmedOrder.id}
               </div>
             </div>
 

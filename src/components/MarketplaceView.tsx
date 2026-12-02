@@ -27,6 +27,7 @@ import {
   computeCampusLeaderboard,
   filterStores,
   formatRM,
+  getAllCampuses,
   resolveStoreDisplayedBadge,
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
@@ -81,9 +82,14 @@ export function MarketplaceView({
     [stores, products, searchQuery, selectedCategory, selectedCampus, selectedVendorType]
   );
 
+  const availableCampuses = useMemo(
+    () => getAllCampuses(stores, MALAYSIAN_UNIVERSITIES),
+    [stores]
+  );
+
   const campusLeaderboard = useMemo(
-    () => computeCampusLeaderboard(stores, orders, MALAYSIAN_UNIVERSITIES),
-    [stores, orders]
+    () => computeCampusLeaderboard(stores, orders, availableCampuses),
+    [stores, orders, availableCampuses]
   );
 
   const weeklySales = useMemo(
@@ -361,7 +367,7 @@ export function MarketplaceView({
               <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
               {t('allCampuses')}
             </button>
-            {MALAYSIAN_UNIVERSITIES.map((uni) => {
+            {availableCampuses.map((uni) => {
               const active = selectedCampus === uni;
               return (
                 <button

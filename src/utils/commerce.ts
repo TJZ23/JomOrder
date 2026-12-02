@@ -58,12 +58,12 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
 
 export function buildSellerOrderWhatsAppMessage(order: Order): string {
   const itemSummary = order.items.map((item) => `${item.qty}x ${item.name}`).join(', ');
-  return `Hi ${order.buyer_name}! This is ${order.store_name} on JomOrder Pro. Order #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot} is now "${order.status}".`;
+  return `Hi ${order.buyer_name}! This is ${order.store_name} on JomOrder Pro. Order #${order.id} (Queue #${order.queue_number} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot} is now "${order.status}".`;
 }
 
 export function buildBuyerOrderWhatsAppMessage(order: Order): string {
   const itemSummary = order.items.map((item) => `${item.qty}x ${item.name}`).join(', ');
-  return `Hi ${order.store_name}! Following up on my self-pickup Order #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot}. Thank you!`;
+  return `Hi ${order.store_name}! Following up on my self-pickup Order #${order.id} (Queue #${order.queue_number} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot}. Thank you!`;
 }
 
 export function extractBankAccountNumber(bankDetails: string): string {
@@ -272,6 +272,7 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     pickup_spot: pickupSpot.trim() || store.pickup_locations[0] || 'Campus Pickup Booth',
     queue_number: eta.queueNumber,
     estimated_pickup_time: eta.estimatedPickupString,
+    initial_estimated_pickup_time: eta.estimatedPickupString,
     items: items.map((i) => ({ ...i })),
     total_price,
     payment_proof_url: paymentProofUrl,
@@ -300,6 +301,23 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
   };
 }
 
+export function getPreviousOrderStatus(
+  order: Pick<Order, 'status' | 'previous_status'>
+): OrderStatus | null {
+  switch (order.status) {
+    case 'Pending Verification':
+      return null;
+    case 'Preparing':
+      return 'Pending Verification';
+    case 'Ready for Pickup':
+      return 'Preparing';
+    case 'Completed':
+      return 'Ready for Pickup';
+    case 'Rejected':
+      return order.previous_status ?? 'Pending Verification';
+  }
+}
+
 export function updateOrderStatusTransition(params: {
   orderId: number;
   nextStatus: OrderStatus;
@@ -315,18 +333,22 @@ export function updateOrderStatusTransition(params: {
 
   const shouldRestoreStock =
     nextStatus === 'Rejected' && targetOrder.status !== 'Rejected';
+  const shouldDeductStock =
+    targetOrder.status === 'Rejected' && nextStatus !== 'Rejected';
 
   let updatedProducts = products;
-  if (shouldRestoreStock) {
-    const restoreMap = new Map<number, number>();
+  if (shouldRestoreStock || shouldDeductStock) {
+    const qtyMap = new Map<number, number>();
     for (const item of targetOrder.items) {
-      restoreMap.set(item.product_id, (restoreMap.get(item.product_id) ?? 0) + item.qty);
+      qtyMap.set(item.product_id, (qtyMap.get(item.product_id) ?? 0) + item.qty);
     }
 
     updatedProducts = products.map((product) => {
-      const qtyToRestore = restoreMap.get(product.id);
-      if (!qtyToRestore) return product;
-      const nextStock = product.stock + qtyToRestore;
+      const qtyDelta = qtyMap.get(product.id);
+      if (!qtyDelta) return product;
+      const nextStock = shouldRestoreStock
+        ? product.stock + qtyDelta
+        : Math.max(0, product.stock - qtyDelta);
       return {
         ...product,
         stock: nextStock,
@@ -340,16 +362,30 @@ export function updateOrderStatusTransition(params: {
       ? completedBy ?? targetOrder.completed_by ?? 'seller'
       : null;
 
+  const knownInitialEta =
+    targetOrder.initial_estimated_pickup_time ??
+    (targetOrder.estimated_pickup_time !== 'Ready Now' &&
+    targetOrder.estimated_pickup_time !== 'Collected'
+      ? targetOrder.estimated_pickup_time
+      : undefined);
+
+  const nextEstimatedPickupTime =
+    nextStatus === 'Ready for Pickup'
+      ? 'Ready Now'
+      : nextStatus === 'Completed'
+        ? 'Collected'
+        : knownInitialEta ?? 'In 8 mins';
+
   const updatedOrder: Order = {
     ...targetOrder,
     status: nextStatus,
+    previous_status:
+      nextStatus === 'Rejected' && targetOrder.status !== 'Rejected'
+        ? targetOrder.status
+        : undefined,
+    initial_estimated_pickup_time: knownInitialEta,
     completed_by: nextCompletedBy,
-    estimated_pickup_time:
-      nextStatus === 'Ready for Pickup'
-        ? 'Ready Now'
-        : nextStatus === 'Completed'
-          ? 'Collected'
-          : targetOrder.estimated_pickup_time,
+    estimated_pickup_time: nextEstimatedPickupTime,
   };
   const updatedOrders = orders.map((o) => (o.id === orderId ? updatedOrder : o));
 
@@ -438,7 +474,6 @@ export function filterSellerOrders(
     if (!query) return true;
 
     return (
-      order.pickup_pin.toLowerCase().includes(query) ||
       String(order.id).includes(query) ||
       order.buyer_name.toLowerCase().includes(query) ||
       order.buyer_phone.toLowerCase().includes(query)
@@ -512,7 +547,7 @@ export function computePrepSheet(orders: Order[], storeId: number): PrepItemAggr
         existing.total_qty += item.qty;
         existing.orderIds.add(order.id);
         if (item.custom_note) {
-          existing.notes.push(`#${order.pickup_pin}: ${item.custom_note}`);
+          existing.notes.push(`#${order.id}: ${item.custom_note}`);
         }
       } else {
         map.set(item.product_id, {
@@ -520,7 +555,7 @@ export function computePrepSheet(orders: Order[], storeId: number): PrepItemAggr
           name: item.name,
           total_qty: item.qty,
           orderIds: new Set([order.id]),
-          notes: item.custom_note ? [`#${order.pickup_pin}: ${item.custom_note}`] : [],
+          notes: item.custom_note ? [`#${order.id}: ${item.custom_note}`] : [],
         });
       }
     }
@@ -557,7 +592,7 @@ export function buildWhatsAppBroadcastText(store: Store, storeOrders: Order[]): 
           : order.status === 'Completed'
             ? '[COLLECTED]'
             : `[QUEUE #${order.queue_number}]`;
-    return `${idx + 1}. ${order.buyer_name} (#${order.pickup_pin}) - ${itemsText} ${statusBadge} - ${order.pickup_spot}`;
+    return `${idx + 1}. ${order.buyer_name} (Order #${order.id}) - ${itemsText} ${statusBadge} - ${order.pickup_spot}`;
   });
 
   return [
@@ -583,7 +618,7 @@ export function buildTelegramChannelText(store: Store, storeProducts: Product[])
     ``,
     `📍 Self-Pickup: ${store.pickup_locations.join(' / ')}`,
     `⏱ Est. Prep: ~${store.base_prep_time_minutes} mins`,
-    `👉 Order & get 4-digit PIN: ${shareUrl}`,
+    `👉 Order & get your Order # pass: ${shareUrl}`,
   ].join('\n');
 }
 
@@ -609,7 +644,6 @@ function escapeCsvCell(value: string | number): string {
 export function generateOrdersCsv(orders: Order[]): string {
   const headers = [
     'Order ID',
-    'Pickup PIN',
     'Queue #',
     'Estimated Pickup',
     'Buyer Name',
@@ -627,8 +661,7 @@ export function generateOrdersCsv(orders: Order[]): string {
       .map((i) => `${i.qty}x ${i.name}${i.custom_note ? ` (${i.custom_note})` : ''}`)
       .join('; ');
     return [
-      order.id,
-      `#${order.pickup_pin}`,
+      `#${order.id}`,
       order.queue_number,
       order.estimated_pickup_time,
       order.buyer_name,
@@ -647,23 +680,20 @@ export function generateOrdersCsv(orders: Order[]): string {
   return [headers.map(escapeCsvCell).join(','), ...rows].join('\n');
 }
 
-export function findExpressPinOrder(storeOrders: Order[], pinQuery: string): Order | null {
-  const cleanPin = pinQuery.trim().replace(/^#/, '');
-  if (cleanPin.length !== 4) return null;
-  return storeOrders.find((o) => o.pickup_pin === cleanPin) ?? null;
-}
-
-export function lookupOrdersByPinOrPhone(allOrders: Order[], query: string): Order[] {
+export function lookupOrdersByOrderOrPhone(allOrders: Order[], query: string): Order[] {
   const cleaned = query.trim().toLowerCase().replace(/^#/, '');
   if (!cleaned) return [];
   const digitsOnly = cleaned.replace(/\D/g, '');
   return allOrders.filter((order) => {
-    if (order.pickup_pin.toLowerCase() === cleaned) return true;
+    if (String(order.id) === cleaned) return true;
+    if (digitsOnly.length >= 2 && String(order.id).includes(digitsOnly)) return true;
     if (digitsOnly.length >= 4 && order.buyer_phone.includes(digitsOnly)) return true;
     if (order.buyer_name.toLowerCase().includes(cleaned)) return true;
     return false;
   });
 }
+
+export const lookupOrdersByPinOrPhone = lookupOrdersByOrderOrPhone;
 
 export function suggestProductDetails(productName: string): {
   description: string;
@@ -814,10 +844,30 @@ const CAMPUS_SHORT_NAME_MAP: Record<string, string> = {
 };
 
 export function getCampusShortName(campus: string): string {
-  if (CAMPUS_SHORT_NAME_MAP[campus]) return CAMPUS_SHORT_NAME_MAP[campus];
-  const parenMatch = campus.match(/\(([^)]+)\)/);
+  const trimmed = campus.trim();
+  if (!trimmed) return 'Campus';
+  if (CAMPUS_SHORT_NAME_MAP[trimmed]) return CAMPUS_SHORT_NAME_MAP[trimmed];
+  const parenMatch = trimmed.match(/\(([^)]+)\)/);
   if (parenMatch) return parenMatch[1];
-  return campus.split(' ')[0] ?? campus;
+  if (trimmed.length <= 16) return trimmed;
+  return trimmed.split(/\s+/).slice(0, 2).join(' ');
+}
+
+export function getAllCampuses(
+  stores: Store[],
+  baseCampuses: readonly string[],
+  users: UserProfile[] = []
+): string[] {
+  const campusSet = new Set<string>(baseCampuses);
+  for (const store of stores) {
+    const clean = store.campus.trim();
+    if (clean) campusSet.add(clean);
+  }
+  for (const user of users) {
+    const clean = user.campus?.trim();
+    if (clean) campusSet.add(clean);
+  }
+  return Array.from(campusSet);
 }
 
 export function computeCampusLeaderboard(
@@ -825,7 +875,10 @@ export function computeCampusLeaderboard(
   orders: Order[],
   campuses: readonly string[]
 ): CampusLeaderboardEntry[] {
-  const allCampusSet = new Set<string>([...campuses, ...stores.map((s) => s.campus)]);
+  const allCampusSet = new Set<string>([
+    ...campuses.map((c) => c.trim()).filter(Boolean),
+    ...stores.map((s) => s.campus.trim()).filter(Boolean),
+  ]);
   const entries: CampusLeaderboardEntry[] = [];
 
   for (const campus of allCampusSet) {

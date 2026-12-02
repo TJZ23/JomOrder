@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type { ActivePage, Language, Order, Store, ThemeMode, UserProfile } from '../types/jomorder';
-import { resolveUserDisplayedBadge } from '../utils/commerce';
+import { getAllCampuses, resolveUserDisplayedBadge } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 
 interface NavbarProps {
@@ -77,6 +77,7 @@ export function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const userBadge = resolveUserDisplayedBadge(currentUser, stores, orders);
+  const availableCampuses = getAllCampuses(stores, MALAYSIAN_UNIVERSITIES);
 
   const handleSellerAction = () => {
     setMobileMenuOpen(false);
@@ -242,7 +243,7 @@ export function Navbar({
                 <option value="All" className="bg-white dark:bg-slate-900">
                   {t('allCampuses')}
                 </option>
-                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                {availableCampuses.map((uni) => (
                   <option key={uni} value={uni} className="bg-white dark:bg-slate-900">
                     {uni}
                   </option>
@@ -405,7 +406,7 @@ export function Navbar({
                 className="w-full px-3 py-2 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white"
               >
                 <option value="All">{t('allCampuses')}</option>
-                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                {availableCampuses.map((uni) => (
                   <option key={uni} value={uni}>
                     {uni}
                   </option>

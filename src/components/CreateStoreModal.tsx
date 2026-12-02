@@ -9,6 +9,7 @@ import { getCampusDefaultPickupSpots } from '../utils/commerce';
 interface CreateStoreModalProps {
   isOpen: boolean;
   currentUser: UserProfile | null;
+  campuses?: string[];
   language: Language;
   onClose: () => void;
   onCreateStore: (input: {
@@ -36,18 +37,29 @@ const CATEGORIES: StoreCategory[] = [
   'Gadgets & Dorm',
 ];
 
+const CUSTOM_CAMPUS_OPTION = '__CUSTOM__';
+
 export function CreateStoreModal({
   isOpen,
   currentUser,
+  campuses,
   language,
   onClose,
   onCreateStore,
   onRequireAuth,
 }: CreateStoreModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
-  const initialCampus = currentUser?.campus || MALAYSIAN_UNIVERSITIES[0];
+  const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
+  const initialCampus = currentUser?.campus || campusList[0] || MALAYSIAN_UNIVERSITIES[0];
+  const isInitialListed = campusList.includes(initialCampus);
+
   const [storeName, setStoreName] = useState('');
-  const [campus, setCampus] = useState<string>(initialCampus);
+  const [selectedCampusOption, setSelectedCampusOption] = useState<string>(
+    isInitialListed ? initialCampus : CUSTOM_CAMPUS_OPTION
+  );
+  const [customCampusName, setCustomCampusName] = useState<string>(
+    isInitialListed ? '' : initialCampus
+  );
   const [vendorType, setVendorType] = useState<VendorType>('Student Merchant');
   const [category, setCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
@@ -56,6 +68,7 @@ export function CreateStoreModal({
   const [pickupLocationsText, setPickupLocationsText] = useState(() =>
     getCampusDefaultPickupSpots(initialCampus).join(', ')
   );
+  const [pickupsEditedManually, setPickupsEditedManually] = useState(false);
   const [basePrepMinutes, setBasePrepMinutes] = useState('8');
   const [bankDetails, setBankDetails] = useState('Maybank 164289001122');
   const [instagramHandle, setInstagramHandle] = useState('');
@@ -66,10 +79,13 @@ export function CreateStoreModal({
   useEffect(() => {
     if (currentUser?.phone) setSellerPhone(currentUser.phone);
     if (currentUser?.campus) {
-      setCampus(currentUser.campus);
+      const listed = campusList.includes(currentUser.campus);
+      setSelectedCampusOption(listed ? currentUser.campus : CUSTOM_CAMPUS_OPTION);
+      setCustomCampusName(listed ? '' : currentUser.campus);
       setPickupLocationsText(getCampusDefaultPickupSpots(currentUser.campus).join(', '));
+      setPickupsEditedManually(false);
     }
-  }, [currentUser]);
+  }, [currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isOpen) return;
@@ -109,6 +125,16 @@ export function CreateStoreModal({
       return;
     }
 
+    const resolvedCampus =
+      selectedCampusOption === CUSTOM_CAMPUS_OPTION
+        ? customCampusName.trim()
+        : selectedCampusOption.trim();
+
+    if (!resolvedCampus) {
+      setError(t('createStoreErrCampus'));
+      return;
+    }
+
     const pickupLocations = pickupLocationsText
       .split(',')
       .map((s) => s.trim())
@@ -123,7 +149,7 @@ export function CreateStoreModal({
 
     onCreateStore({
       store_name: storeName,
-      campus,
+      campus: resolvedCampus,
       vendor_type: vendorType,
       category,
       seller_phone: sellerPhone,
@@ -218,22 +244,59 @@ export function CreateStoreModal({
               </label>
               <select
                 id="create-store-campus"
-                value={campus}
+                value={selectedCampusOption}
                 onChange={(e) => {
-                  const nextCampus = e.target.value;
-                  setCampus(nextCampus);
-                  setPickupLocationsText(getCampusDefaultPickupSpots(nextCampus).join(', '));
+                  const nextOption = e.target.value;
+                  setSelectedCampusOption(nextOption);
+                  setPickupsEditedManually(false);
+                  if (nextOption === CUSTOM_CAMPUS_OPTION) {
+                    const trimmedCustom = customCampusName.trim();
+                    setPickupLocationsText(
+                      trimmedCustom ? getCampusDefaultPickupSpots(trimmedCustom).join(', ') : ''
+                    );
+                  } else {
+                    setPickupLocationsText(getCampusDefaultPickupSpots(nextOption).join(', '));
+                  }
                 }}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
-                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                {campusList.map((uni) => (
                   <option key={uni} value={uni}>
                     {uni}
                   </option>
                 ))}
+                <option value={CUSTOM_CAMPUS_OPTION}>{t('addNewSchoolOption')}</option>
               </select>
             </div>
           </div>
+
+          {selectedCampusOption === CUSTOM_CAMPUS_OPTION && (
+            <div>
+              <label
+                htmlFor="create-store-custom-campus"
+                className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1"
+              >
+                {t('customSchoolNameLabel')}
+              </label>
+              <input
+                id="create-store-custom-campus"
+                type="text"
+                value={customCampusName}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomCampusName(val);
+                  if (!pickupsEditedManually) {
+                    const trimmed = val.trim();
+                    setPickupLocationsText(
+                      trimmed ? getCampusDefaultPickupSpots(trimmed).join(', ') : ''
+                    );
+                  }
+                }}
+                placeholder={t('customSchoolPlaceholder')}
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
@@ -339,7 +402,15 @@ export function CreateStoreModal({
               id="create-store-pickups"
               type="text"
               value={pickupLocationsText}
-              onChange={(e) => setPickupLocationsText(e.target.value)}
+              onChange={(e) => {
+                setPickupsEditedManually(true);
+                setPickupLocationsText(e.target.value);
+              }}
+              placeholder={
+                selectedCampusOption === CUSTOM_CAMPUS_OPTION && !customCampusName.trim()
+                  ? 'e.g., Main Foyer, Block A Lobby'
+                  : undefined
+              }
               className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>

@@ -8,6 +8,7 @@ import { isMalaysianStudentEmail } from '../utils/commerce';
 interface AuthModalProps {
   isOpen: boolean;
   initialMode: 'signin' | 'signup';
+  campuses?: string[];
   language: Language;
   onClose: () => void;
   onSignIn: (email: string, password: string) => { ok: boolean; error?: string; user?: UserProfile };
@@ -23,9 +24,12 @@ interface AuthModalProps {
   onSellerVerified: () => void;
 }
 
+const CUSTOM_CAMPUS_OPTION = '__CUSTOM__';
+
 export function AuthModal({
   isOpen,
   initialMode,
+  campuses,
   language,
   onClose,
   onSignIn,
@@ -34,6 +38,7 @@ export function AuthModal({
   onSellerVerified,
 }: AuthModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+  const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
   const [mode, setMode] = useState<'signin' | 'signup' | 'otp'>(initialMode);
   const [error, setError] = useState('');
 
@@ -44,7 +49,8 @@ export function AuthModal({
   const [signUpEmail, setSignUpEmail] = useState('');
   const [phone, setPhone] = useState('601');
   const [role, setRole] = useState<UserRole>('buyer');
-  const [campus, setCampus] = useState<string>(MALAYSIAN_UNIVERSITIES[0]);
+  const [campus, setCampus] = useState<string>(campusList[0] || MALAYSIAN_UNIVERSITIES[0]);
+  const [customCampus, setCustomCampus] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
 
   const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
@@ -85,12 +91,18 @@ export function AuthModal({
       setError(t('authErrMissingSignup'));
       return;
     }
+    const resolvedCampus =
+      campus === CUSTOM_CAMPUS_OPTION ? customCampus.trim() : campus.trim();
+    if (!resolvedCampus) {
+      setError(t('createStoreErrCampus'));
+      return;
+    }
     const result = onRegisterPending({
       full_name: fullName,
       email: signUpEmail,
       phone,
       role,
-      campus,
+      campus: resolvedCampus,
       password: signUpPassword,
     });
     if (!result.ok || !result.user) {
@@ -317,11 +329,12 @@ export function AuthModal({
                     onChange={(e) => setCampus(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
-                    {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                    {campusList.map((uni) => (
                       <option key={uni} value={uni}>
                         {uni}
                       </option>
                     ))}
+                    <option value={CUSTOM_CAMPUS_OPTION}>{t('addNewSchoolOption')}</option>
                   </select>
                 </div>
 
@@ -339,6 +352,25 @@ export function AuthModal({
                   />
                 </div>
               </div>
+
+              {campus === CUSTOM_CAMPUS_OPTION && (
+                <div>
+                  <label
+                    htmlFor="signup-custom-campus"
+                    className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1"
+                  >
+                    {t('customSchoolNameLabel')}
+                  </label>
+                  <input
+                    id="signup-custom-campus"
+                    type="text"
+                    value={customCampus}
+                    onChange={(e) => setCustomCampus(e.target.value)}
+                    placeholder={t('customSchoolPlaceholder')}
+                    className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+              )}
 
               <div>
                 <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">

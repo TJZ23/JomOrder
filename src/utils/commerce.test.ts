@@ -24,14 +24,16 @@ import {
   extractBankAccountNumber,
   filterSellerOrders,
   filterStores,
-  findExpressPinOrder,
   formatRM,
   generateAiReceiptReport,
   generateOrdersCsv,
   generatePickupPin,
+  getAllCampuses,
+  getCampusShortName,
+  getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
   isMalaysianStudentEmail,
-  lookupOrdersByPinOrPhone,
+  lookupOrdersByOrderOrPhone,
   placeOrderTransition,
   resolveStoreDisplayedBadge,
   resolveUserDisplayedBadge,
@@ -317,7 +319,7 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.equal(prep[0].total_qty, 2);
 
   const wa = buildWhatsAppBroadcastText(sampleStore, orders);
-  assert.ok(wa.includes('Ali Ahmad (#4821)'));
+  assert.ok(wa.includes('Ali Ahmad (Order #101)'));
   const tg = buildTelegramChannelText(sampleStore, sampleProducts);
   assert.ok(tg.includes('[Universiti Malaya (UM)]'));
 
@@ -327,12 +329,15 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.match(ai.reference_no, /^DN-\d{6}$/);
 
   const csv = generateOrdersCsv(orders);
+  assert.ok(csv.includes('Order ID'));
   assert.ok(csv.includes('Queue #'));
-  assert.ok(csv.includes('#4821'));
+  assert.ok(csv.includes('#101'));
 
-  assert.equal(findExpressPinOrder(orders, '4821')?.id, 101);
-  assert.equal(lookupOrdersByPinOrPhone(orders, '60112233445').length, 1);
-  assert.equal(filterSellerOrders(orders, 'Preparing', '4821').length, 1);
+  assert.equal(lookupOrdersByOrderOrPhone(orders, '#101')[0]?.id, 101);
+  assert.equal(lookupOrdersByOrderOrPhone(orders, '101')[0]?.id, 101);
+  assert.equal(lookupOrdersByOrderOrPhone(orders, '60112233445').length, 1);
+  assert.equal(filterSellerOrders(orders, 'Preparing', '101').length, 1);
+  assert.equal(filterSellerOrders(orders, 'Preparing', '#101').length, 1);
   assert.equal(computeSellerMetrics(1, orders, sampleProducts).totalRevenue, 15.0);
   assert.equal(extractBankAccountNumber(sampleStore.bank_details), '164289001122');
   assert.equal(buildWhatsAppUrl('0123456789', 'Hi'), 'https://wa.me/60123456789?text=Hi');
@@ -504,7 +509,7 @@ test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live or
   const tueBreakdown = computeStoreDailyBreakdown(sampleStore, [liveTueOrder], sampleProducts, 'Tue');
   assert.equal(tueBreakdown.day, 'Tue');
   assert.equal(tueBreakdown.total_rm, 210);
-  assert.ok(tueBreakdown.orders.some((o) => o.is_live_order && o.pickup_pin === '4821'));
+  assert.ok(tueBreakdown.orders.some((o) => o.is_live_order && o.id === 101));
   assert.ok(tueBreakdown.orders_count >= 2);
   assert.ok(tueBreakdown.units_sold >= 2);
 
@@ -512,4 +517,122 @@ test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live or
   assert.equal(chartPoints.length, 7);
   assert.equal(chartPoints.find((p) => p.day === 'Fri')?.amount_rm, 420);
   assert.ok((chartPoints.find((p) => p.day === 'Fri')?.orders_count ?? 0) > 0);
+});
+
+test('getAllCampuses and getCampusShortName support newly added custom schools across leaderboard', () => {
+  const tarumtStore: Store = {
+    ...sampleStore,
+    id: 99,
+    store_name: 'TAR UMT Soy Pudding',
+    campus: 'TAR UMT',
+    weekly_sales: [{ day: 'Mon', amount_rm: 250 }],
+  };
+
+  const campuses = getAllCampuses([sampleStore, tarumtStore], ['Universiti Malaya (UM)']);
+  assert.deepEqual(campuses, ['Universiti Malaya (UM)', 'TAR UMT']);
+  assert.equal(getCampusShortName('TAR UMT'), 'TAR UMT');
+
+  const leaderboard = computeCampusLeaderboard([sampleStore, tarumtStore], [], campuses);
+  const tarEntry = leaderboard.find((entry) => entry.campus === 'TAR UMT');
+  assert.ok(tarEntry);
+  assert.equal(tarEntry.short_name, 'TAR UMT');
+  assert.equal(tarEntry.weekly_gmv_rm, 250);
+  assert.equal(tarEntry.active_vendors, 1);
+});
+
+test('all order statuses can return back to their previous status with proper stock and ETA restoration', () => {
+  const placed = placeOrderTransition({
+    store: sampleStore,
+    buyerId: 'user-ali',
+    buyerName: 'Ali Ahmad',
+    buyerPhone: '60112233445',
+    pickupSpot: '7th College Block B Foyer',
+    items: [{ product_id: 102, name: 'Sea Salt Brownie Slab', qty: 2, price: 6.0 }],
+    paymentProofUrl: 'proof',
+    orders: [],
+    products: sampleProducts,
+    nowIso: '2026-12-01T08:00:00.000Z',
+  });
+  const orderId = placed.newOrder.id;
+  const originalEta = placed.newOrder.estimated_pickup_time;
+  assert.equal(placed.products.find((p) => p.id === 102)!.stock, 3);
+  assert.equal(getPreviousOrderStatus(placed.newOrder), null);
+
+  // Pending -> Preparing -> Ready for Pickup -> Completed
+  const stepPrep = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Preparing',
+    orders: placed.orders,
+    products: placed.products,
+  });
+  assert.equal(getPreviousOrderStatus(stepPrep.updatedOrder!), 'Pending Verification');
+
+  const stepReady = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Ready for Pickup',
+    orders: stepPrep.orders,
+    products: stepPrep.products,
+  });
+  assert.equal(stepReady.updatedOrder?.estimated_pickup_time, 'Ready Now');
+  assert.equal(getPreviousOrderStatus(stepReady.updatedOrder!), 'Preparing');
+
+  const stepDone = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Completed',
+    completedBy: 'seller',
+    orders: stepReady.orders,
+    products: stepReady.products,
+  });
+  assert.equal(stepDone.updatedOrder?.estimated_pickup_time, 'Collected');
+  assert.equal(stepDone.updatedOrder?.completed_by, 'seller');
+  assert.equal(getPreviousOrderStatus(stepDone.updatedOrder!), 'Ready for Pickup');
+
+  // Completed -> Ready for Pickup
+  const revertToReady = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Ready for Pickup',
+    orders: stepDone.orders,
+    products: stepDone.products,
+  });
+  assert.equal(revertToReady.updatedOrder?.status, 'Ready for Pickup');
+  assert.equal(revertToReady.updatedOrder?.completed_by, null);
+  assert.equal(revertToReady.updatedOrder?.estimated_pickup_time, 'Ready Now');
+
+  // Ready for Pickup -> Preparing
+  const revertToPrep = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Preparing',
+    orders: revertToReady.orders,
+    products: revertToReady.products,
+  });
+  assert.equal(revertToPrep.updatedOrder?.status, 'Preparing');
+  assert.equal(revertToPrep.updatedOrder?.estimated_pickup_time, originalEta);
+
+  // Preparing -> Pending Verification
+  const revertToPending = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Pending Verification',
+    orders: revertToPrep.orders,
+    products: revertToPrep.products,
+  });
+  assert.equal(revertToPending.updatedOrder?.status, 'Pending Verification');
+
+  // Pending Verification -> Rejected (restores stock) -> Pending Verification (re-deducts stock)
+  const rejected = updateOrderStatusTransition({
+    orderId,
+    nextStatus: 'Rejected',
+    orders: revertToPending.orders,
+    products: revertToPending.products,
+  });
+  assert.equal(rejected.products.find((p) => p.id === 102)!.stock, 5);
+  assert.equal(getPreviousOrderStatus(rejected.updatedOrder!), 'Pending Verification');
+
+  const restoredFromReject = updateOrderStatusTransition({
+    orderId,
+    nextStatus: getPreviousOrderStatus(rejected.updatedOrder!)!,
+    orders: rejected.orders,
+    products: rejected.products,
+  });
+  assert.equal(restoredFromReject.updatedOrder?.status, 'Pending Verification');
+  assert.equal(restoredFromReject.products.find((p) => p.id === 102)!.stock, 3);
 });

@@ -1,4 +1,4 @@
-import { Award, KeyRound, QrCode, Sparkles, X } from 'lucide-react';
+import { Award, ClipboardList, QrCode, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import type { Language } from '../types/jomorder';
@@ -7,14 +7,14 @@ interface JudgeTourBannerProps {
   language: Language;
   onTestExpressCheckout: () => void;
   onTestCreatorAiScanner: () => void;
-  onTestRapidPinKeypad: () => void;
+  onTestOrderQueue: () => void;
 }
 
 export function JudgeTourBanner({
   language,
   onTestExpressCheckout,
   onTestCreatorAiScanner,
-  onTestRapidPinKeypad,
+  onTestOrderQueue,
 }: JudgeTourBannerProps) {
   const [dismissed, setDismissed] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
@@ -60,10 +60,10 @@ export function JudgeTourBanner({
 
           <button
             type="button"
-            onClick={onTestRapidPinKeypad}
+            onClick={onTestOrderQueue}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
-            <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+            <ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />
             {t('tourStep3')}
           </button>
 

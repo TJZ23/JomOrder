@@ -60,7 +60,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     billing_period: 'free',
     perks: [
       'Direct DuitNow QR self-pickup storefront',
-      '4-digit PIN queue handover pass',
+      'Order number queue handover pass',
       'Up to 8 active menu items',
       'WhatsApp & Telegram share text',
     ],
@@ -484,7 +484,7 @@ export const SEED_REVIEWS: Review[] = [
     buyer_name: 'Siti Sarah',
     rating: 5,
     comment:
-      'Picked up in 10 seconds at 7th College Foyer with PIN #3190! Brownies were still warm and fudgy.',
+      'Picked up in 10 seconds at 7th College Foyer with Order #100! Brownies were still warm and fudgy.',
     photo_url: BROWNIE_BAR_ARTWORK,
     created_at: '2026-11-30T17:10:00.000Z',
   },

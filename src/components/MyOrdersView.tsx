@@ -21,7 +21,7 @@ import {
   buildWhatsAppUrl,
   formatOrderTimestamp,
   formatRM,
-  lookupOrdersByPinOrPhone,
+  lookupOrdersByOrderOrPhone,
   resolveUserDisplayedBadge,
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
@@ -106,7 +106,7 @@ export function MyOrdersView({
 
   const lookupResults = useMemo(() => {
     if (!lookupQuery.trim()) return [];
-    return lookupOrdersByPinOrPhone(allOrders, lookupQuery);
+    return lookupOrdersByOrderOrPhone(allOrders, lookupQuery);
   }, [allOrders, lookupQuery]);
 
   const displayedOrders = lookupQuery.trim() ? lookupResults : myOrders;
@@ -162,14 +162,14 @@ export function MyOrdersView({
           {!lookupQuery.trim() && (
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
               <span className="text-[11px] text-slate-400 font-medium">{t('quickLookupLabel')}</span>
-              {['4821', '7392', '8823', '3190'].map((pin) => (
+              {['101', '102', '103', '100'].map((orderNum) => (
                 <button
-                  key={pin}
+                  key={orderNum}
                   type="button"
-                  onClick={() => setLookupQuery(pin)}
+                  onClick={() => setLookupQuery(orderNum)}
                   className="px-2 py-0.5 text-[11px] font-mono font-bold bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-slate-700 dark:text-slate-300 rounded-md"
                 >
-                  #{pin}
+                  #{orderNum}
                 </button>
               ))}
             </div>
@@ -219,13 +219,12 @@ export function MyOrdersView({
                         {t('pickupPinLabel')}
                       </div>
                       <div className="font-mono text-2xl font-extrabold leading-none mt-0.5 tabular-nums">
-                        #{order.pickup_pin}
+                        #{order.id}
                       </div>
                     </div>
                     <div>
                       <div className="text-xs text-emerald-300 font-semibold">
-                        {t('orderLabel')} #{order.id} · {t('queuePrefix')} #{order.queue_number} ·{' '}
-                        {formatOrderTimestamp(order.created_at)}
+                        {t('queuePrefix')} #{order.queue_number} · {formatOrderTimestamp(order.created_at)}
                       </div>
                       <h2 className="font-display text-lg font-extrabold text-white">
                         {order.store_name}

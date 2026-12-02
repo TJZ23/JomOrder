@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Award,
   BarChart3,
   BellRing,
@@ -6,12 +7,10 @@ import {
   CheckCircle2,
   ClipboardList,
   Crown,
-  Delete,
   Download,
   Edit3,
   Eye,
   Handshake,
-  KeyRound,
   Lock,
   MessageCircle,
   Minus,
@@ -27,9 +26,11 @@ import {
   Sparkles,
   Store as StoreIcon,
   Trash2,
+  Undo2,
+  X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   getTranslation,
   translateEstimatedPickup,
@@ -54,11 +55,11 @@ import {
   buildWhatsAppUrl,
   computeSellerMetrics,
   filterSellerOrders,
-  findExpressPinOrder,
   formatOrderTimestamp,
   formatRM,
   generateOrdersCsv,
   getCampusDefaultPickupSpots,
+  getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
   resolveStoreDisplayedBadge,
   resolveStorePickupLocations,
@@ -76,8 +77,8 @@ interface SellerDashboardViewProps {
   products: Product[];
   orders: Order[];
   prepCheckedIds: Record<string, boolean>;
+  campuses?: string[];
   language: Language;
-  expressPinSignal: number;
   autoScanPendingSignal: number;
   onToggleStoreOpen: (storeId: number) => void;
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
@@ -126,6 +127,8 @@ const CATEGORIES: StoreCategory[] = [
   'Gadgets & Dorm',
 ];
 
+const CUSTOM_CAMPUS_OPTION = '__CUSTOM__';
+
 export function SellerDashboardView({
   stores,
   activeStore,
@@ -133,8 +136,8 @@ export function SellerDashboardView({
   products,
   orders,
   prepCheckedIds,
+  campuses,
   language,
-  expressPinSignal,
   autoScanPendingSignal,
   onToggleStoreOpen,
   onUpdateStore,
@@ -156,21 +159,21 @@ export function SellerDashboardView({
   onNotify,
 }: SellerDashboardViewProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+  const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
 
   const [activeTab, setActiveTab] = useState<StudioTab>('orders');
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expressPinInput, setExpressPinInput] = useState('');
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [hoveredChartDay, setHoveredChartDay] = useState<string | null>(null);
   const [dailyModalDay, setDailyModalDay] = useState<string | null>(null);
-
-  const expressPinRef = useRef<HTMLInputElement | null>(null);
+  const [pendingBatchAction, setPendingBatchAction] = useState<'verify' | 'ready' | null>(null);
 
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
-  const [settingsCampus, setSettingsCampus] = useState<string>(MALAYSIAN_UNIVERSITIES[0]);
+  const [settingsCampus, setSettingsCampus] = useState<string>(campusList[0] || MALAYSIAN_UNIVERSITIES[0]);
+  const [customSettingsCampus, setCustomSettingsCampus] = useState('');
   const [settingsVendorType, setSettingsVendorType] =
     useState<VendorType>('Student Merchant');
   const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
@@ -187,7 +190,9 @@ export function SellerDashboardView({
   useEffect(() => {
     if (!activeStore) return;
     setSettingsName(activeStore.store_name);
-    setSettingsCampus(activeStore.campus);
+    const listed = campusList.includes(activeStore.campus);
+    setSettingsCampus(listed ? activeStore.campus : CUSTOM_CAMPUS_OPTION);
+    setCustomSettingsCampus(listed ? '' : activeStore.campus);
     setSettingsVendorType(activeStore.vendor_type);
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
@@ -199,18 +204,16 @@ export function SellerDashboardView({
     setSettingsTg(activeStore.social_links.telegram ?? '');
     setSettingsTiktok(activeStore.social_links.tiktok ?? '');
     setSettingsXhs(activeStore.social_links.xhs ?? '');
-  }, [activeStore]);
+  }, [activeStore]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tour 3 signal: focus POS Rapid PIN Keypad with #4821 pre-filled
   useEffect(() => {
-    if (expressPinSignal === 0) return;
-    setActiveTab('orders');
-    setExpressPinInput('4821');
-    window.setTimeout(() => {
-      expressPinRef.current?.focus();
-      expressPinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-  }, [expressPinSignal]);
+    if (pendingBatchAction === null) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingBatchAction(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [pendingBatchAction]);
 
   // Tour 2 signal: open AI Receipt Scanner on pending Order #102
   useEffect(() => {
@@ -241,19 +244,6 @@ export function SellerDashboardView({
     [storeOrders, statusFilter, searchQuery]
   );
 
-  const expressOrder = useMemo(
-    () => findExpressPinOrder(storeOrders, expressPinInput),
-    [storeOrders, expressPinInput]
-  );
-
-  const activePickupPins = useMemo(
-    () =>
-      storeOrders
-        .filter((o) => o.status !== 'Completed' && o.status !== 'Rejected')
-        .map((o) => o.pickup_pin),
-    [storeOrders]
-  );
-
   if (!activeStore) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
@@ -276,18 +266,16 @@ export function SellerDashboardView({
   }
 
   const metrics = computeSellerMetrics(activeStore.id, orders, products);
-  const pendingCount = storeOrders.filter((o) => o.status === 'Pending Verification').length;
-  const preparingCount = storeOrders.filter((o) => o.status === 'Preparing').length;
+  const pendingOrders = storeOrders.filter((o) => o.status === 'Pending Verification');
+  const preparingOrders = storeOrders.filter((o) => o.status === 'Preparing');
+  const pendingCount = pendingOrders.length;
+  const preparingCount = preparingOrders.length;
   const weeklyPoints = getStoreWeeklyChartPoints(activeStore, storeOrders, storeProducts);
   const maxWeeklyPoint = Math.max(100, ...weeklyPoints.map((d) => d.amount_rm));
   const hoveredPoint = hoveredChartDay
     ? weeklyPoints.find((p) => p.day === hoveredChartDay) ?? null
     : null;
   const storeBadge = resolveStoreDisplayedBadge(activeStore, orders);
-
-  const handleKeypadPress = (digit: string) => {
-    setExpressPinInput((prev) => (prev.length < 4 ? prev + digit : digit));
-  };
 
   const handleExportCsv = () => {
     const csv = generateOrdersCsv(storeOrders);
@@ -308,9 +296,17 @@ export function SellerDashboardView({
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedCampus =
+      settingsCampus === CUSTOM_CAMPUS_OPTION
+        ? customSettingsCampus.trim()
+        : settingsCampus.trim();
+    if (!resolvedCampus) {
+      onNotify(t('createStoreErrCampus'), 'warning');
+      return;
+    }
     onUpdateStore(activeStore.id, {
       store_name: settingsName.trim() || activeStore.store_name,
-      campus: settingsCampus,
+      campus: resolvedCampus,
       vendor_type: settingsVendorType,
       category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
@@ -345,11 +341,12 @@ export function SellerDashboardView({
     }
   };
 
-  const isExpressPaid =
-    expressOrder &&
-    (expressOrder.status === 'Preparing' ||
-      expressOrder.status === 'Ready for Pickup' ||
-      expressOrder.status === 'Completed');
+  const batchAffectedOrders =
+    pendingBatchAction === 'verify'
+      ? pendingOrders
+      : pendingBatchAction === 'ready'
+        ? preparingOrders
+        : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-16 space-y-6">
@@ -618,184 +615,16 @@ export function SellerDashboardView({
         })}
       </div>
 
-      {/* TAB 1: QUEUE ORDERS + POS PIN KEYPAD + AI SCANNER */}
+      {/* TAB 1: QUEUE ORDERS + BATCH ACTIONS + AI SCANNER */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
-          {/* POS Rapid PIN Handover Bar */}
-          <section className="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white rounded-3xl p-5 sm:p-6 border border-emerald-700/60 shadow-lg">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-5 space-y-3">
-                <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                  <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  {t('expressPinTitle')}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={expressPinRef}
-                    type="text"
-                    maxLength={4}
-                    inputMode="numeric"
-                    value={expressPinInput}
-                    onChange={(e) =>
-                      setExpressPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
-                    }
-                    placeholder={t('expressPinPlaceholder')}
-                    aria-label={t('expressPinTitle')}
-                    className="flex-1 px-4 py-3 text-lg font-mono font-extrabold tracking-[0.25em] bg-white text-slate-950 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                  {expressPinInput && (
-                    <button
-                      type="button"
-                      onClick={() => setExpressPinInput('')}
-                      className="px-3 py-3 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl"
-                    >
-                      {t('clearInputBtn')}
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-6 gap-1.5" aria-label={t('expressPinTitle')}>
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      onClick={() => handleKeypadPress(digit)}
-                      className="py-2 rounded-xl bg-white/10 hover:bg-amber-400 hover:text-slate-950 font-mono text-sm font-bold transition-colors"
-                    >
-                      {digit}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setExpressPinInput((prev) => prev.slice(0, -1))}
-                    className="col-span-2 py-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-bold flex items-center justify-center gap-1"
-                    aria-label={t('delKeyLabel')}
-                  >
-                    <Delete className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t('delKeyLabel')}
-                  </button>
-                </div>
-
-                {activePickupPins.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] text-emerald-200/80 font-medium">
-                      {t('activePinsLabel')}
-                    </span>
-                    {activePickupPins.map((pin) => (
-                      <button
-                        key={pin}
-                        type="button"
-                        onClick={() => setExpressPinInput(pin)}
-                        className={`px-2.5 py-1 rounded-full font-mono text-xs font-bold transition-colors ${
-                          expressPinInput === pin
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-emerald-800/70 text-emerald-100 hover:bg-emerald-700'
-                        }`}
-                      >
-                        #{pin}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-7">
-                {expressOrder ? (
-                  <div className="bg-white text-slate-900 rounded-2xl p-5 space-y-4 shadow-md">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-lg font-extrabold text-slate-950">
-                            {t('pickupPinLabel')} #{expressOrder.pickup_pin}
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold ${
-                              isExpressPaid
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-900'
-                            }`}
-                          >
-                            {isExpressPaid ? t('paidBadgeText') : t('verifyReceiptBadgeText')}
-                          </span>
-                        </div>
-                        <h3 className="font-display text-xl font-extrabold text-slate-900 mt-1">
-                          {expressOrder.buyer_name}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          {t('queuePrefix')} #{expressOrder.queue_number} · {expressOrder.pickup_spot}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-[11px] text-slate-500">{t('totalLabel')}</div>
-                        <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums">
-                          {formatRM(expressOrder.total_price)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-                      {expressOrder.items.map((item, idx) => (
-                        <div key={`${item.product_id}-${idx}`} className="text-sm font-bold text-slate-900">
-                          {item.qty}x {item.name}
-                          {item.custom_note && (
-                            <span className="ml-2 text-xs font-semibold text-amber-700">
-                              ({item.custom_note})
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {expressOrder.status !== 'Completed' && expressOrder.status !== 'Rejected' ? (
-                        <button
-                          type="button"
-                          onClick={() => onCompleteSellerHandover(expressOrder.id)}
-                          className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                        >
-                          <Handshake className="w-4 h-4" aria-hidden="true" />
-                          {t('handOverCompleteBtn')}
-                        </button>
-                      ) : (
-                        <span className="flex-1 py-2.5 px-4 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl text-center">
-                          {expressOrder.completed_by === 'buyer'
-                            ? t('completedByBuyerBadge')
-                            : t('completedBySellerBadge')}
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenReceipt(expressOrder, false)}
-                        className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl"
-                      >
-                        {t('inspectReceiptShort')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-full min-h-[180px] rounded-2xl border border-emerald-700/60 bg-emerald-950/50 p-6 flex flex-col items-center justify-center text-center">
-                    <KeyRound className="w-8 h-8 text-amber-300/70 mb-2" aria-hidden="true" />
-                    <p className="text-sm font-bold text-white">
-                      {expressPinInput.length === 4
-                        ? `${t('noPinFoundPrefix')} #${expressPinInput}`
-                        : t('tapPinPrompt')}
-                    </p>
-                    <p className="text-xs text-emerald-200/80 mt-1">{t('tapPinSubPrompt')}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
           {/* 1-Tap Batch Actions & Search/Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={pendingCount === 0}
-                onClick={() => onBatchVerifyAllPending(activeStore.id)}
+                onClick={() => setPendingBatchAction('verify')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl transition-all"
               >
                 <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -805,7 +634,7 @@ export function SellerDashboardView({
               <button
                 type="button"
                 disabled={preparingCount === 0}
-                onClick={() => onBatchMarkAllReady(activeStore.id)}
+                onClick={() => setPendingBatchAction('ready')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-400 hover:bg-amber-300 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 rounded-xl transition-all"
               >
                 <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
@@ -865,7 +694,7 @@ export function SellerDashboardView({
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <span className="px-3 py-1.5 rounded-xl bg-slate-950 text-amber-300 font-mono text-base font-extrabold tabular-nums">
-                        #{order.pickup_pin}
+                        #{order.id}
                       </span>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -884,8 +713,7 @@ export function SellerDashboardView({
                           </span>
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {t('orderLabel')} #{order.id} · {t('queuePrefix')} #{order.queue_number} ·{' '}
-                          {order.pickup_spot} ·{' '}
+                          {t('queuePrefix')} #{order.queue_number} · {order.pickup_spot} ·{' '}
                           {translateEstimatedPickup(language, order.estimated_pickup_time)} ·{' '}
                           {formatOrderTimestamp(order.created_at)}
                         </div>
@@ -983,6 +811,21 @@ export function SellerDashboardView({
                     </a>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {(() => {
+                        const previousStatus = getPreviousOrderStatus(order);
+                        if (!previousStatus) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateOrderStatus(order.id, previousStatus)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors"
+                          >
+                            <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            {t('revertToStatusPrefix')} {translateOrderStatus(language, previousStatus)}
+                          </button>
+                        );
+                      })()}
+
                       {order.status === 'Pending Verification' && (
                         <>
                           <button
@@ -1211,18 +1054,45 @@ export function SellerDashboardView({
                 onChange={(e) => {
                   const nextCampus = e.target.value;
                   setSettingsCampus(nextCampus);
-                  setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
+                  if (nextCampus === CUSTOM_CAMPUS_OPTION) {
+                    const trimmed = customSettingsCampus.trim();
+                    if (trimmed) {
+                      setSettingsPickups(getCampusDefaultPickupSpots(trimmed).join(', '));
+                    }
+                  } else {
+                    setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
+                  }
                 }}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               >
-                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                {campusList.map((uni) => (
                   <option key={uni} value={uni}>
                     {uni}
                   </option>
                 ))}
+                <option value={CUSTOM_CAMPUS_OPTION}>{t('addNewSchoolOption')}</option>
               </select>
             </div>
           </div>
+
+          {settingsCampus === CUSTOM_CAMPUS_OPTION && (
+            <div>
+              <label
+                htmlFor="set-custom-campus"
+                className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1"
+              >
+                {t('customSchoolNameLabel')}
+              </label>
+              <input
+                id="set-custom-campus"
+                type="text"
+                value={customSettingsCampus}
+                onChange={(e) => setCustomSettingsCampus(e.target.value)}
+                placeholder={t('customSchoolPlaceholder')}
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-700 rounded-xl"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -1430,6 +1300,117 @@ export function SellerDashboardView({
         onClose={() => setDailyModalDay(null)}
         onInspectOrder={(order) => onOpenReceipt(order, false)}
       />
+
+      {/* Double-Confirm Modal for Bulk Batch Actions */}
+      {pendingBatchAction !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            pendingBatchAction === 'verify'
+              ? t('batchVerifyConfirmTitle')
+              : t('batchReadyConfirmTitle')
+          }
+          onClick={() => setPendingBatchAction(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    pendingBatchAction === 'verify'
+                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  {pendingBatchAction === 'verify'
+                    ? t('batchVerifyConfirmTitle')
+                    : t('batchReadyConfirmTitle')}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingBatchAction(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label={t('closeBtn')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {pendingBatchAction === 'verify'
+                  ? `${t('batchVerifyConfirmDescPrefix')} ${batchAffectedOrders.length} ${t('batchVerifyConfirmDescSuffix')}`
+                  : `${t('batchReadyConfirmDescPrefix')} ${batchAffectedOrders.length} ${t('batchReadyConfirmDescSuffix')}`}
+              </p>
+
+              {batchAffectedOrders.length > 0 && (
+                <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {t('batchAffectedOrdersLabel')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                    {batchAffectedOrders.map((ord) => (
+                      <span
+                        key={ord.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                      >
+                        <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
+                          #{ord.id}
+                        </span>
+                        <span>· {ord.buyer_name}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingBatchAction(null)}
+                  className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl"
+                >
+                  {t('cancelBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pendingBatchAction === 'verify') {
+                      onBatchVerifyAllPending(activeStore.id);
+                    } else {
+                      onBatchMarkAllReady(activeStore.id);
+                    }
+                    setPendingBatchAction(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold rounded-xl transition-all active:scale-95 ${
+                    pendingBatchAction === 'verify'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                  }`}
+                >
+                  {pendingBatchAction === 'verify' ? (
+                    <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {pendingBatchAction === 'verify'
+                    ? t('batchVerifyConfirmBtn')
+                    : t('batchReadyConfirmBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

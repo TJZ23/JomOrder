@@ -43,6 +43,7 @@ export default function App() {
     toggleTheme,
     selectedCampus,
     setSelectedCampus,
+    availableCampuses,
     toasts,
     dismissToast,
     addToast,
@@ -93,7 +94,6 @@ export default function App() {
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
   const [receiptAutoScan, setReceiptAutoScan] = useState(false);
 
-  const [expressPinSignal, setExpressPinSignal] = useState(0);
   const [autoScanPendingSignal, setAutoScanPendingSignal] = useState(0);
 
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
@@ -135,11 +135,10 @@ export default function App() {
     setAutoScanPendingSignal((n) => n + 1);
   };
 
-  const handleTourRapidPinKeypad = () => {
+  const handleTourOrderQueue = () => {
     switchDemoUser('user-chloe');
     setSellerActiveStoreId(1);
     navigateTo('seller-dashboard');
-    setExpressPinSignal((n) => n + 1);
     addToast(t('toastTourPinReady'), 'info');
   };
 
@@ -179,7 +178,7 @@ export default function App() {
         language={language}
         onTestExpressCheckout={handleTourExpressCheckout}
         onTestCreatorAiScanner={handleTourCreatorAiScanner}
-        onTestRapidPinKeypad={handleTourRapidPinKeypad}
+        onTestOrderQueue={handleTourOrderQueue}
       />
 
       <main className="flex-1">
@@ -236,8 +235,8 @@ export default function App() {
             products={products}
             orders={orders}
             prepCheckedIds={prepCheckedIds}
+            campuses={availableCampuses}
             language={language}
-            expressPinSignal={expressPinSignal}
             autoScanPendingSignal={autoScanPendingSignal}
             onToggleStoreOpen={toggleStoreOpen}
             onUpdateStore={updateStore}
@@ -346,6 +345,7 @@ export default function App() {
         key={`${authModalOpen}-${authInitialMode}`}
         isOpen={authModalOpen}
         initialMode={authInitialMode}
+        campuses={availableCampuses}
         language={language}
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signIn}
@@ -358,6 +358,7 @@ export default function App() {
         key={`create-store-${createStoreModalOpen}-${currentUser?.id ?? 'guest'}`}
         isOpen={createStoreModalOpen}
         currentUser={currentUser}
+        campuses={availableCampuses}
         language={language}
         onClose={() => setCreateStoreModalOpen(false)}
         onCreateStore={createStore}
