@@ -1,9 +1,13 @@
 import {
   ArrowRight,
   BadgeCheck,
+  Clock,
+  Flame,
+  Instagram,
   MapPin,
   PlusCircle,
   Search,
+  Sparkles,
   Store as StoreIcon,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -21,10 +25,10 @@ interface MarketplaceViewProps {
 
 const CATEGORY_FILTERS: Array<StoreCategory | 'All'> = [
   'All',
-  'Food & Homemade',
-  'Preloved & Thrift',
+  'Campus Bites & Bakes',
+  'Thrift & Vintage',
   'Crafts & Merch',
-  'Events & Services',
+  'Gadgets & Dorm',
 ];
 
 export function MarketplaceView({
@@ -45,76 +49,84 @@ export function MarketplaceView({
   const availableItemsCount = products.filter((p) => p.stock > 0).length;
 
   return (
-    <div className="pb-16">
-      {/* Hero Section */}
+    <div className="pb-24 md:pb-16">
+      {/* Bento Hero Section */}
       <section className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-center">
-              <p className="text-xs font-semibold tracking-wide text-emerald-700 mb-3">
-                Malaysia Campus & Neighbourhood Micro-Commerce
-              </p>
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-slate-900 tracking-tight leading-[1.12] [text-wrap:balance]">
-                Zero-chaos WhatsApp ordering & DuitNow QR checkout.
-              </h1>
-              <p className="mt-4 text-base text-slate-600 leading-relaxed max-w-xl">
-                Built for Malaysian campus entrepreneurs, residential college kuih sellers, and local home businesses. Browse live stock, pay via DuitNow QR, and track every order without messy chat threads.
-              </p>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <a
-                  href="#directory-grid"
-                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                >
-                  Explore Shops
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </a>
-                <button
-                  type="button"
-                  onClick={onOpenCreateStore}
-                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                >
-                  <PlusCircle className="w-4 h-4 text-amber-600" aria-hidden="true" />
-                  Open Your Own Shop
-                </button>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 lg:py-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Primary Bento Hero Card */}
+            <div className="lg:col-span-7 bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 lg:p-10 flex flex-col justify-between shadow-lg border border-emerald-800/60">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold mb-4">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  Malaysia Campus &amp; Youth Creator Hub
+                </div>
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.1] [text-wrap:balance]">
+                  Drop your campus bakes &amp; thrift finds without WhatsApp chaos.
+                </h1>
+                <p className="mt-4 text-sm sm:text-base text-emerald-100/90 leading-relaxed max-w-xl">
+                  Built for student bakers, thrift curators, and club creators. Launch a link in 60 seconds, accept instant DuitNow QR, and hand over orders with 4-digit PIN passes.
+                </p>
               </div>
 
-              <div className="mt-8 pt-6 border-t border-slate-100 grid grid-cols-3 gap-6">
-                <div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
-                    {openStoresCount}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">Open Shops Today</div>
+              <div className="mt-7 space-y-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href="#directory-grid"
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all active:scale-95 whitespace-nowrap shrink-0 shadow-sm"
+                  >
+                    Explore Live Drops
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={onOpenCreateStore}
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl transition-all active:scale-95 whitespace-nowrap shrink-0"
+                  >
+                    <PlusCircle className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                    Launch Creator Drop
+                  </button>
                 </div>
-                <div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
-                    {availableItemsCount}
+
+                <div className="pt-5 border-t border-white/15 grid grid-cols-3 gap-4">
+                  <div>
+                    <div className="text-2xl font-bold font-mono text-white tabular-nums">
+                      {openStoresCount}
+                    </div>
+                    <div className="text-xs text-emerald-200/80 mt-0.5">Live Creator Drops</div>
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">In-Stock Items</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold font-mono text-emerald-700 tabular-nums">
-                    0%
+                  <div>
+                    <div className="text-2xl font-bold font-mono text-white tabular-nums">
+                      {availableItemsCount}
+                    </div>
+                    <div className="text-xs text-emerald-200/80 mt-0.5">In-Stock Items</div>
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">DuitNow Commission</div>
+                  <div>
+                    <div className="text-2xl font-bold font-mono text-amber-300 tabular-nums">
+                      0%
+                    </div>
+                    <div className="text-xs text-emerald-200/80 mt-0.5">DuitNow Platform Fee</div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-6">
-              <div className="relative h-64 sm:h-80 lg:h-full min-h-[280px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+            {/* Right Bento Visual Stack */}
+            <div className="lg:col-span-5 grid grid-cols-1 gap-4">
+              <div className="relative h-56 sm:h-64 lg:h-full min-h-[240px] rounded-3xl overflow-hidden border border-slate-200 bg-slate-100 shadow-sm">
                 <img
                   src={HERO_BANNER_IMAGE}
-                  alt="Malaysian campus community pop-up table selling homemade kuih and handmade crochet crafts"
+                  alt="Malaysian campus creator market showcase"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-transparent pt-16 p-5">
-                  <p className="text-xs font-semibold text-emerald-200">
-                    ILMUcode: Jom Bina · Community Showcase
-                  </p>
-                  <p className="text-sm font-semibold text-white mt-0.5">
-                    From homemade Nasi Lemak Bungkus to graduating dorm clearances — all in one link.
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold mb-1.5">
+                    <Flame className="w-3 h-3" aria-hidden="true" />
+                    Featured Today · 7th College &amp; KK12
+                  </div>
+                  <p className="text-sm font-semibold text-white">
+                    Iced Ceremonial Matcha, Sea Salt Brownies &amp; 90s Vintage Drops.
                   </p>
                 </div>
               </div>
@@ -123,39 +135,43 @@ export function MarketplaceView({
         </div>
       </section>
 
-      {/* Directory Filter & Search Bar */}
+      {/* Bento Directory Filter & Search */}
       <section id="directory-grid" className="max-w-7xl mx-auto px-4 sm:px-6 pt-10">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div>
-            <h2 className="font-display text-2xl font-bold text-slate-900">
-              Campus & Community Shops
+            <h2 className="font-display text-2xl font-extrabold text-slate-900">
+              Campus Creator Bento Directory
             </h2>
             <p className="text-sm text-slate-500 mt-0.5">
-              Select a shop to browse live inventory and checkout via DuitNow QR.
+              Tap any creator shop to claim limited drops &amp; pay via DuitNow QR in 15 seconds.
             </p>
           </div>
 
-          <div className="relative w-full lg:w-88">
+          <div className="relative w-full lg:w-96">
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <label htmlFor="store-search" className="sr-only">
-              Search stores, sellers, or products
+              Search drops, creators, or products
             </label>
             <input
               id="store-search"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search kuih, textbook, capybara, Sarah..."
+              placeholder="Search matcha, brownie, vintage tee, Chloe..."
               className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
         </div>
 
-        {/* Category Filter Buttons */}
-        <div className="flex items-center gap-2 overflow-x-auto py-4" role="group" aria-label="Filter shops by category">
+        {/* Pill Category Filters */}
+        <div
+          className="flex items-center gap-2 overflow-x-auto py-4"
+          role="group"
+          aria-label="Filter drops by category"
+        >
           {CATEGORY_FILTERS.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -163,7 +179,7 @@ export function MarketplaceView({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2 text-xs font-semibold rounded-full transition-all whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -175,13 +191,13 @@ export function MarketplaceView({
           })}
         </div>
 
-        {/* Store Cards Grid */}
+        {/* Bento Store Grid */}
         {filteredStores.length === 0 ? (
-          <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-10 text-center">
+          <div className="mt-6 bg-white border border-slate-200 rounded-3xl p-10 text-center">
             <StoreIcon className="w-10 h-10 text-slate-300 mx-auto mb-3" aria-hidden="true" />
-            <h3 className="text-base font-semibold text-slate-900">No matching shops found</h3>
+            <h3 className="text-base font-bold text-slate-900">No matching creator drops</h3>
             <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-              Try clearing your search term or switching back to all categories.
+              Clear your search or switch categories to explore all campus creators.
             </p>
             <button
               type="button"
@@ -189,120 +205,134 @@ export function MarketplaceView({
                 setSearchQuery('');
                 setSelectedCategory('All');
               }}
-              className="mt-4 px-4 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
+              className="mt-4 px-4 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full transition-colors"
             >
-              Clear Filters
+              Show All Drops
             </button>
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredStores.map((store) => {
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-6">
+            {filteredStores.map((store, idx) => {
               const storeProducts = products.filter((p) => p.store_id === store.id);
               const availableProducts = storeProducts.filter((p) => p.stock > 0);
               const previewProducts = storeProducts.slice(0, 3);
               const startingPrice =
-                storeProducts.length > 0
-                  ? Math.min(...storeProducts.map((p) => p.price))
-                  : 0;
+                storeProducts.length > 0 ? Math.min(...storeProducts.map((p) => p.price)) : 0;
 
               return (
                 <article
                   key={store.id}
-                  className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-emerald-300 hover:shadow-md transition-all"
+                  className="bg-white border border-slate-200 rounded-3xl overflow-hidden flex flex-col justify-between hover:border-emerald-400 hover:shadow-lg transition-all duration-200 group"
                 >
                   <div>
-                    {/* Top Visual Strip */}
-                    <div className="grid grid-cols-3 gap-0.5 bg-slate-100 h-32">
+                    {/* Bento Product Visual Mosaic */}
+                    <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1.5 h-44">
                       {previewProducts.length > 0 ? (
                         previewProducts.map((item) => (
-                          <div key={item.id} className="relative overflow-hidden bg-slate-100">
+                          <div
+                            key={item.id}
+                            className="relative rounded-2xl overflow-hidden bg-white border border-slate-200/70"
+                          >
                             <ProductImage
                               src={item.image_url}
                               alt={item.name}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
+                            <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-slate-950/80 text-white text-[10px] font-mono font-bold">
+                              {formatRM(item.price)}
+                            </span>
                           </div>
                         ))
                       ) : (
                         <div className="col-span-3 flex items-center justify-center text-xs text-slate-500">
-                          New shop — inventory coming soon
+                          New creator shop — first drop loading soon
                         </div>
                       )}
-                      {previewProducts.length > 0 &&
-                        previewProducts.length < 3 &&
-                        Array.from({ length: 3 - previewProducts.length }).map((_, idx) => (
-                          <div
-                            key={`spacer-${idx}`}
-                            className="bg-slate-50 flex items-center justify-center text-slate-300"
-                          >
-                            <StoreIcon className="w-5 h-5" aria-hidden="true" />
-                          </div>
-                        ))}
                     </div>
 
-                    <div className="p-5">
-                      {/* Unboxed Metadata Row */}
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-medium text-slate-500 truncate">
+                    <div className="p-6 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="px-2.5 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                           {store.category}
                         </span>
-                        <span
-                          className={`font-semibold whitespace-nowrap ${
-                            store.is_open ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {store.is_open ? 'Open Now' : 'Closed'}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {store.instagram_handle && (
+                            <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                              <Instagram className="w-3.5 h-3.5 text-rose-500" aria-hidden="true" />
+                              {store.instagram_handle}
+                            </span>
+                          )}
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full font-bold ${
+                              store.is_open
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {store.is_open ? 'Drop Live' : 'Paused'}
+                          </span>
+                        </div>
                       </div>
 
-                      <h3 className="mt-1.5 text-lg font-bold text-slate-900 leading-snug">
-                        {store.store_name}
-                      </h3>
+                      <div>
+                        <h3 className="font-display text-xl font-extrabold text-slate-900 leading-snug">
+                          {store.store_name}
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-1">{store.tagline}</p>
+                      </div>
 
-                      <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
-                        <BadgeCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                        <span className="font-medium text-slate-800">{store.seller_name}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                          <BadgeCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                          {store.seller_name}
+                        </span>
                         <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">
-                          {availableProducts.length} {availableProducts.length === 1 ? 'item' : 'items'} available
+                        <span className="tabular-nums font-medium">
+                          {availableProducts.length} live {availableProducts.length === 1 ? 'item' : 'items'}
                         </span>
+                        {idx === 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                            Free Delivery &ge; {formatRM(store.free_delivery_threshold)}
+                          </span>
+                        )}
                       </div>
 
-                      <p className="mt-3 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3 leading-relaxed line-clamp-2">
+                      <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 text-xs text-amber-950 leading-relaxed">
                         {store.announcement}
-                      </p>
+                      </div>
 
-                      <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-                        <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
-                        <span className="truncate">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                          {store.drop_batches[0] ?? 'Flexible Meetup'}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
                           {store.pickup_locations[0] ?? 'Campus Pickup'}
-                          {store.pickup_locations.length > 1
-                            ? ` +${store.pickup_locations.length - 1} more`
-                            : ''}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-3">
+                  <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3">
                     <div className="text-xs text-slate-500 tabular-nums">
                       {storeProducts.length > 0 ? (
                         <>
-                          From{' '}
-                          <span className="font-semibold text-slate-900 font-mono">
+                          Drops from{' '}
+                          <span className="font-bold text-slate-900 font-mono text-sm">
                             {formatRM(startingPrice)}
                           </span>
                         </>
                       ) : (
-                        <span>Ready for items</span>
+                        <span>Ready for drops</span>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => onVisitStore(store.id)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95 whitespace-nowrap shrink-0 shadow-xs"
                     >
-                      Visit Shop
+                      Enter Drop Shop
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>

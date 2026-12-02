@@ -1,43 +1,57 @@
 import {
   AlertCircle,
-  ArrowLeft,
-  ArrowRight,
+  Check,
   CheckCircle2,
-  FileCheck2,
+  Clock,
+  Copy,
+  Download,
+  MapPin,
   QrCode,
+  Receipt,
   Sparkles,
+  Ticket,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { generateSampleReceiptDataUrl } from '../data/svgAssets';
 import type {
   CartMap,
+  CartNotesMap,
+  FulfillmentType,
   Order,
-  PickupMethod,
   Product,
   Store,
   UserProfile,
 } from '../types/jomorder';
-import { computeCartSummary, formatRM } from '../utils/commerce';
+import {
+  computeCartSummary,
+  extractBankAccountNumber,
+  formatRM,
+  normalizeMalaysianPhone,
+} from '../utils/commerce';
 
 interface CheckoutModalProps {
   isOpen: boolean;
   store: Store;
   products: Product[];
   cart: CartMap;
+  cartNotes: CartNotesMap;
   currentUser: UserProfile | null;
   onClose: () => void;
-  onSubmitOrder: (params: {
+  onPlaceOrder: (params: {
     store: Store;
     buyerName: string;
     buyerPhone: string;
-    pickupMethod: PickupMethod;
-    pickupDetail: string;
+    fulfillmentType: FulfillmentType;
+    fulfillmentDetail: string;
+    batchSlot: string;
     items: ReturnType<typeof computeCartSummary>['items'];
     paymentProofUrl: string;
   }) => Order;
-  onViewMyOrders: () => void;
+  onViewOrders: () => void;
+  onNotify: (text: string, type?: 'success' | 'info' | 'warning') => void;
 }
 
 export function CheckoutModal({
@@ -45,51 +59,69 @@ export function CheckoutModal({
   store,
   products,
   cart,
+  cartNotes,
   currentUser,
   onClose,
-  onSubmitOrder,
-  onViewMyOrders,
+  onPlaceOrder,
+  onViewOrders,
+  onNotify,
 }: CheckoutModalProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 'confirmed'>(1);
   const [buyerName, setBuyerName] = useState(currentUser?.full_name ?? '');
-  const [buyerPhone, setBuyerPhone] = useState(currentUser?.phone ?? '601');
-  const [pickupMethod, setPickupMethod] = useState<PickupMethod>('Self-Pickup');
-  const [pickupLocation, setPickupLocation] = useState(
-    store.pickup_locations[0] ?? 'Campus Main Foyer'
+  const [buyerPhone, setBuyerPhone] = useState(currentUser?.phone ?? '');
+  const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType>('Self-Pickup');
+  const [selectedPickupLocation, setSelectedPickupLocation] = useState(
+    store.pickup_locations[0] ?? 'Campus Pickup Counter'
   );
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [selectedBatchSlot, setSelectedBatchSlot] = useState(
+    store.drop_batches[0] ?? 'Flexible Meetup'
+  );
   const [paymentProofUrl, setPaymentProofUrl] = useState('');
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setBuyerName(currentUser?.full_name ?? '');
+    setBuyerPhone(currentUser?.phone ?? '');
+    setSelectedPickupLocation(store.pickup_locations[0] ?? 'Campus Pickup Counter');
+    setSelectedBatchSlot(store.drop_batches[0] ?? 'Flexible Meetup');
+    setError('');
+  }, [isOpen, currentUser, store]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setConfirmedOrder(null);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  const storeProducts = products.filter((p) => p.store_id === store.id);
-  const summary = computeCartSummary(storeProducts, cart, pickupMethod, store.delivery_fee);
-  const pickupDetail = pickupMethod === 'Self-Pickup' ? pickupLocation : deliveryAddress;
+  const summary = computeCartSummary(
+    products,
+    cart,
+    fulfillmentType,
+    store.delivery_fee,
+    cartNotes,
+    store.free_delivery_threshold
+  );
 
-  const handleStep1Next = () => {
+  const bankAccountNumber = extractBankAccountNumber(store.bank_details);
+
+  const handleClose = () => {
+    setConfirmedOrder(null);
+    setPaymentProofUrl('');
     setError('');
-    if (!buyerName.trim()) {
-      setError('Please enter your name.');
-      return;
-    }
-    if (buyerPhone.replace(/\D/g, '').length < 9) {
-      setError('Please enter a valid Malaysian WhatsApp phone number.');
-      return;
-    }
-    if (pickupMethod === 'Delivery' && !deliveryAddress.trim()) {
-      setError('Please enter your Room / Block / Delivery Address.');
-      return;
-    }
-    if (summary.items.length === 0) {
-      setError('Your cart is empty.');
-      return;
-    }
-    setStep(2);
+    onClose();
   };
 
-  const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -102,78 +134,102 @@ export function CheckoutModal({
     reader.readAsDataURL(file);
   };
 
-  const handleUseDemoReceipt = () => {
-    const ref = `DN${Date.now().toString().slice(-8)}`;
+  const handleUseSampleReceipt = () => {
+    const refNo = `DN${String(Date.now()).slice(-8)}`;
     setPaymentProofUrl(
-      generateSampleReceiptDataUrl(formatRM(summary.total_price), ref, store.store_name)
+      generateSampleReceiptDataUrl(formatRM(summary.total_price), refNo, store.store_name)
     );
     setError('');
+    onNotify('Sample DuitNow receipt attached for instant verification!', 'info');
   };
 
-  const handleStep2Next = () => {
-    setError('');
-    if (!paymentProofUrl) {
-      setError('Please upload your DuitNow payment screenshot or click "Use Demo Payment Receipt".');
-      return;
-    }
-    setStep(3);
+  const handleSaveQr = () => {
+    const link = document.createElement('a');
+    link.href = store.duitnow_qr_url;
+    link.download = `${store.slug}-duitnow-qr.svg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    onNotify('DuitNow QR saved to your device!', 'success');
   };
 
-  const handleFinalConfirm = () => {
-    setError('');
-    if (!paymentProofUrl || !buyerName.trim() || !pickupDetail.trim() || summary.items.length === 0) {
-      setError('Missing required checkout details or payment proof.');
-      return;
-    }
+  const handleCopyText = async (text: string, label: string) => {
     try {
-      const order = onSubmitOrder({
-        store,
-        buyerName,
-        buyerPhone,
-        pickupMethod,
-        pickupDetail,
-        items: summary.items,
-        paymentProofUrl,
-      });
-      setConfirmedOrder(order);
-      setStep('confirmed');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit order.');
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback accepted
     }
+    onNotify(`Copied ${label}: ${text}`, 'success');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (!buyerName.trim()) {
+      setError('Please enter your name for pickup verification.');
+      return;
+    }
+    const cleanPhone = normalizeMalaysianPhone(buyerPhone);
+    if (cleanPhone.length < 10) {
+      setError('Please enter a valid Malaysian WhatsApp number (e.g. 01122334455).');
+      return;
+    }
+    const detail =
+      fulfillmentType === 'Self-Pickup' ? selectedPickupLocation : deliveryAddress.trim();
+    if (!detail) {
+      setError('Please provide your hostel block & room number for dorm delivery.');
+      return;
+    }
+    if (summary.items.length === 0) {
+      setError('Your drop bag is empty.');
+      return;
+    }
+    if (!paymentProofUrl) {
+      setError('Please upload your DuitNow receipt or tap "Use Sample Receipt" to continue.');
+      return;
+    }
+
+    const newOrder = onPlaceOrder({
+      store,
+      buyerName,
+      buyerPhone,
+      fulfillmentType,
+      fulfillmentDetail: detail,
+      batchSlot: selectedBatchSlot,
+      items: summary.items,
+      paymentProofUrl,
+    });
+    setConfirmedOrder(newOrder);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="DuitNow Checkout"
-      onClick={onClose}
+      aria-label="15-Second DuitNow QR Checkout"
+      onClick={handleClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto"
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+        {/* Sticky Header */}
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              {step === 'confirmed' ? 'Order Submitted!' : `Checkout · ${store.store_name}`}
+            <h2 className="font-display text-lg font-extrabold text-slate-900">
+              {confirmedOrder
+                ? 'Order Confirmed — Digital Collection Pass Ready'
+                : '15-Second DuitNow QR Checkout'}
             </h2>
-            {step !== 'confirmed' && (
-              <p className="text-xs text-slate-500">
-                Step {step} of 3 ·{' '}
-                {step === 1
-                  ? 'Fulfillment & Contact Info'
-                  : step === 2
-                    ? 'DuitNow QR Payment & Proof Upload'
-                    : 'Confirm & Submit Order'}
-              </p>
-            )}
+            <p className="text-xs text-slate-500">
+              {store.store_name} · Zero middleman fees
+            </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
             aria-label="Close checkout modal"
           >
@@ -181,416 +237,419 @@ export function CheckoutModal({
           </button>
         </div>
 
-        {/* Step Progress Strip */}
-        {step !== 'confirmed' && (
-          <div className="px-6 pt-4">
-            <div className="grid grid-cols-3 gap-2">
-              {[1, 2, 3].map((s) => (
-                <div
-                  key={s}
-                  className={`h-1.5 rounded-full transition-colors ${
-                    step >= s ? 'bg-emerald-600' : 'bg-slate-200'
-                  }`}
-                />
-              ))}
+        {/* Body */}
+        {confirmedOrder ? (
+          <div className="p-6 sm:p-8 overflow-y-auto space-y-6 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center">
+              <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
+            </div>
+
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold mb-2">
+                <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
+                Order #{confirmedOrder.id} Placed!
+              </span>
+              <h3 className="font-display text-2xl font-extrabold text-slate-900">
+                Show this 4-Digit Collection PIN at Pickup
+              </h3>
+              <div className="mt-4 inline-block px-8 py-4 rounded-3xl bg-slate-950 text-amber-300 font-mono text-4xl font-extrabold tracking-[0.2em] shadow-lg">
+                #{confirmedOrder.pickup_pin}
+              </div>
+            </div>
+
+            <div className="max-w-md mx-auto bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left text-xs space-y-2">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Fulfillment</span>
+                <span className="font-semibold text-slate-900">
+                  {confirmedOrder.fulfillment_type} · {confirmedOrder.fulfillment_detail}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Batch Slot</span>
+                <span className="font-semibold text-slate-900">{confirmedOrder.batch_slot}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Total Paid</span>
+                <span className="font-bold font-mono text-emerald-700">
+                  {formatRM(confirmedOrder.total_price)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  onViewOrders();
+                }}
+                className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
+              >
+                View Digital Collection Pass
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl"
+              >
+                Continue Exploring
+              </button>
             </div>
           </div>
-        )}
-
-        <div className="p-6 space-y-5">
-          {error && (
-            <div
-              className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs"
-              role="alert"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* STEP 1 */}
-          {step === 1 && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="checkout-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Buyer Name
-                  </label>
-                  <input
-                    id="checkout-name"
-                    type="text"
-                    value={buyerName}
-                    onChange={(e) => setBuyerName(e.target.value)}
-                    placeholder="e.g. Ali Ahmad"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="checkout-phone" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    WhatsApp Phone
-                  </label>
-                  <input
-                    id="checkout-phone"
-                    type="tel"
-                    value={buyerPhone}
-                    onChange={(e) => setBuyerPhone(e.target.value)}
-                    placeholder="60112233445"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Fulfillment Method
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setPickupMethod('Self-Pickup')}
-                    className={`p-3 rounded-xl border text-left transition-colors ${
-                      pickupMethod === 'Self-Pickup'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">Self-Pickup</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">RM 0.00 fee</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPickupMethod('Delivery')}
-                    className={`p-3 rounded-xl border text-left transition-colors ${
-                      pickupMethod === 'Delivery'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">Room / Campus Delivery</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                      + {formatRM(store.delivery_fee)} fee
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {pickupMethod === 'Self-Pickup' ? (
-                <div>
-                  <label htmlFor="pickup-loc" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Pickup Location
-                  </label>
-                  <select
-                    id="pickup-loc"
-                    value={pickupLocation}
-                    onChange={(e) => setPickupLocation(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  >
-                    {store.pickup_locations.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label htmlFor="delivery-addr" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Room / Block / Delivery Address
-                  </label>
-                  <input
-                    id="delivery-addr"
-                    type="text"
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="e.g. KK5 Block C, Room 214"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
+        ) : (
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {error && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
               )}
 
-              {/* Order Summary */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-slate-800">Order Summary</h3>
-                <div className="space-y-1.5 text-xs">
-                  {summary.items.map((item) => (
-                    <div key={item.product_id} className="flex items-center justify-between gap-2">
-                      <span className="text-slate-700">
-                        <span className="font-mono font-semibold">{item.qty}x</span> {item.name}
-                      </span>
-                      <span className="font-mono font-medium text-slate-900 tabular-nums shrink-0">
-                        {formatRM(item.price * item.qty)}
-                      </span>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Left Column: Buyer & Fulfillment */}
+                <div className="lg:col-span-7 space-y-5">
+                  {/* Guest / Student Info */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        1. Buyer Contact (Instant Guest OK)
+                      </h3>
+                      {!currentUser && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                          Guest Express
+                        </span>
+                      )}
                     </div>
-                  ))}
-                </div>
-                <div className="pt-2.5 border-t border-slate-200 space-y-1 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Subtotal</span>
-                    <span className="font-mono tabular-nums">{formatRM(summary.subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>Delivery Fee</span>
-                    <span className="font-mono tabular-nums">{formatRM(summary.delivery_fee)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm font-bold text-slate-900 pt-1">
-                    <span>Final Total</span>
-                    <span className="font-mono text-emerald-700 tabular-nums">
-                      {formatRM(summary.total_price)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleStep1Next}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
-                >
-                  Continue to DuitNow QR
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2 */}
-          {step === 2 && (
-            <div className="space-y-5">
-              {/* DuitNow QR Frame */}
-              <div className="rounded-2xl border-2 border-rose-500 bg-rose-50/50 p-5">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2 text-rose-700 font-bold text-sm">
-                    <QrCode className="w-5 h-5" aria-hidden="true" />
-                    Pay via DuitNow QR
-                  </div>
-                  <span className="font-mono text-base font-bold text-rose-700 tabular-nums">
-                    {formatRM(summary.total_price)}
-                  </span>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-center gap-5">
-                  <div className="bg-white p-2 rounded-xl border border-rose-200 shadow-xs shrink-0">
-                    <img
-                      src={store.duitnow_qr_url}
-                      alt={`DuitNow QR for ${store.store_name}`}
-                      className="w-44 h-52 object-contain"
-                    />
-                  </div>
-
-                  <ol className="text-xs text-slate-700 space-y-2.5 list-decimal list-inside">
-                    <li>
-                      Scan QR with <strong className="text-slate-900">TNG eWallet, MAE,</strong> or any Malaysian bank app.
-                    </li>
-                    <li>
-                      Pay exact amount{' '}
-                      <strong className="font-mono text-rose-700 tabular-nums">
-                        {formatRM(summary.total_price)}
-                      </strong>
-                      .
-                    </li>
-                    <li>Upload your payment screenshot below to verify your order.</li>
-                  </ol>
-                </div>
-              </div>
-
-              {/* Upload Proof */}
-              <div className="space-y-3">
-                <span className="block text-xs font-semibold text-slate-700">
-                  Upload Payment Screenshot
-                </span>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl cursor-pointer transition-colors">
-                    <Upload className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                    Choose Screenshot File
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleProofUpload}
-                      className="sr-only"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={handleUseDemoReceipt}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl transition-colors"
-                  >
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    Use Demo Payment Receipt
-                  </button>
-                </div>
-
-                {paymentProofUrl && (
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-4">
-                    <img
-                      src={paymentProofUrl}
-                      alt="Uploaded DuitNow receipt preview"
-                      className="w-20 h-24 object-contain rounded-lg bg-white border border-slate-200"
-                    />
-                    <div className="text-xs">
-                      <div className="flex items-center gap-1.5 font-semibold text-emerald-700">
-                        <FileCheck2 className="w-4 h-4" aria-hidden="true" />
-                        Payment Receipt Attached
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="checkout-name"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Your Name
+                        </label>
+                        <input
+                          id="checkout-name"
+                          type="text"
+                          value={buyerName}
+                          onChange={(e) => setBuyerName(e.target.value)}
+                          placeholder="e.g., Ali Ahmad"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        />
                       </div>
-                      <p className="text-slate-500 mt-1">
-                        Ready for seller verification in the next step.
-                      </p>
+                      <div>
+                        <label
+                          htmlFor="checkout-phone"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          WhatsApp Phone
+                        </label>
+                        <input
+                          id="checkout-phone"
+                          type="tel"
+                          value={buyerPhone}
+                          onChange={(e) => setBuyerPhone(e.target.value)}
+                          placeholder="01122334455"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        />
+                      </div>
                     </div>
                   </div>
-                )}
-              </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
-                >
-                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStep2Next}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
-                >
-                  Review & Confirm
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
+                  {/* Fulfillment Toggle & Batch Slot */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      2. Pickup or Dorm Delivery &amp; Batch Slot
+                    </h3>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setFulfillmentType('Self-Pickup')}
+                        className={`p-3 rounded-xl border text-left transition-all ${
+                          fulfillmentType === 'Self-Pickup'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                          Self-Pickup
+                        </div>
+                        <div
+                          className={`text-[11px] mt-0.5 ${
+                            fulfillmentType === 'Self-Pickup' ? 'text-emerald-100' : 'text-slate-500'
+                          }`}
+                        >
+                          Free campus meetup
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFulfillmentType('Dorm Delivery')}
+                        className={`p-3 rounded-xl border text-left transition-all ${
+                          fulfillmentType === 'Dorm Delivery'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                          Dorm Delivery
+                        </div>
+                        <div
+                          className={`text-[11px] mt-0.5 ${
+                            fulfillmentType === 'Dorm Delivery' ? 'text-emerald-100' : 'text-slate-500'
+                          }`}
+                        >
+                          {summary.free_delivery_unlocked
+                            ? 'FREE Unlocked!'
+                            : `+${formatRM(store.delivery_fee)}`}
+                        </div>
+                      </button>
+                    </div>
+
+                    {fulfillmentType === 'Self-Pickup' ? (
+                      <div>
+                        <label
+                          htmlFor="checkout-pickup-loc"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Pickup Point
+                        </label>
+                        <select
+                          id="checkout-pickup-loc"
+                          value={selectedPickupLocation}
+                          onChange={(e) => setSelectedPickupLocation(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        >
+                          {store.pickup_locations.map((loc) => (
+                            <option key={loc} value={loc}>
+                              {loc}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <div>
+                        <label
+                          htmlFor="checkout-dorm-address"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Hostel Block &amp; Room Number
+                        </label>
+                        <input
+                          id="checkout-dorm-address"
+                          type="text"
+                          value={deliveryAddress}
+                          onChange={(e) => setDeliveryAddress(e.target.value)}
+                          placeholder="e.g., 7th College Block C, Room 308"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="checkout-batch-slot"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        Select Drop Batch Window
+                      </label>
+                      <select
+                        id="checkout-batch-slot"
+                        value={selectedBatchSlot}
+                        onChange={(e) => setSelectedBatchSlot(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      >
+                        {store.drop_batches.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Order Items Summary */}
+                  <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Bag Summary
+                    </h3>
+                    <div className="space-y-1.5">
+                      {summary.items.map((item) => (
+                        <div key={item.product_id} className="flex justify-between text-xs">
+                          <div>
+                            <span className="font-semibold text-slate-900">
+                              {item.qty}x {item.name}
+                            </span>
+                            {item.custom_note && (
+                              <p className="text-[11px] text-amber-800 italic">
+                                Note: {item.custom_note}
+                              </p>
+                            )}
+                          </div>
+                          <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                            {formatRM(item.price * item.qty)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Subtotal</span>
+                        <span className="font-mono">{formatRM(summary.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Delivery Fee</span>
+                        <span className="font-mono">
+                          {summary.delivery_fee === 0 ? 'FREE' : formatRM(summary.delivery_fee)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-1">
+                        <span>Total Payable</span>
+                        <span className="font-mono text-emerald-700">
+                          {formatRM(summary.total_price)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: DuitNow QR & Receipt Upload */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/70 to-white p-4 text-center space-y-3">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
+                      <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                      3. Scan or Tap DuitNow QR
+                    </div>
+
+                    <div className="bg-white rounded-2xl p-2 border border-rose-100 inline-block shadow-xs">
+                      <img
+                        src={store.duitnow_qr_url}
+                        alt={`DuitNow QR for ${store.store_name}`}
+                        className="w-40 h-44 object-contain mx-auto"
+                      />
+                    </div>
+
+                    <div className="text-xs text-slate-700 font-medium">{store.bank_details}</div>
+
+                    {/* 3 Mobile-Realism Shortcuts */}
+                    <div className="grid grid-cols-1 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSaveQr}
+                        className="w-full py-2 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-800 flex items-center justify-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+                        Save QR to Gallery
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyText(summary.total_price.toFixed(2), 'Exact RM Total')
+                          }
+                          className="py-2 px-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-800 flex items-center justify-center gap-1"
+                        >
+                          <Copy className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                          Copy Exact RM Total
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(bankAccountNumber, 'Account Number')}
+                          className="py-2 px-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-800 flex items-center justify-center gap-1"
+                        >
+                          <Copy className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                          Copy Account No.
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Receipt Upload */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        4. Upload Payment Proof
+                      </span>
+                      {paymentProofUrl && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          Attached
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        Upload Screenshot
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleReceiptUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleUseSampleReceipt}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-xl transition-colors whitespace-nowrap"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        Use Sample Receipt
+                      </button>
+                    </div>
+
+                    {paymentProofUrl && (
+                      <div className="p-2 bg-white rounded-xl border border-emerald-200 flex items-center gap-3">
+                        <img
+                          src={paymentProofUrl}
+                          alt="Uploaded DuitNow receipt proof"
+                          className="w-12 h-14 object-cover rounded-lg border border-slate-200"
+                        />
+                        <div className="text-[11px] text-slate-600 flex-1">
+                          <div className="font-bold text-emerald-700">Receipt Ready</div>
+                          <div>AI Scanner will match {formatRM(summary.total_price)}</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
-          )}
 
-          {/* STEP 3 */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Buyer</span>
-                  <span className="font-semibold text-slate-900">
-                    {buyerName} · <span className="font-mono">{buyerPhone}</span>
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Fulfillment</span>
-                  <span className="font-semibold text-slate-900">
-                    {pickupMethod} ({pickupDetail})
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Items</span>
-                  <span className="font-semibold text-slate-900 tabular-nums">
-                    {summary.total_items} items
-                  </span>
-                </div>
-                <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
-                  <span className="font-bold text-slate-900">Total Paid</span>
-                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                    {formatRM(summary.total_price)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-white">
-                <img
-                  src={paymentProofUrl}
-                  alt="Attached DuitNow payment receipt"
-                  className="w-16 h-20 object-contain rounded-lg border border-slate-100 bg-slate-50"
-                />
-                <div className="text-xs text-slate-600">
-                  <p className="font-semibold text-slate-900">DuitNow Receipt Ready</p>
-                  <p className="mt-0.5">
-                    Submitting will reserve your stock immediately and notify {store.seller_name} for verification.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
-                >
-                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={handleFinalConfirm}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
-                >
-                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  Confirm & Submit Order
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* CONFIRMED SCREEN */}
-          {step === 'confirmed' && confirmedOrder && (
-            <div className="py-4 text-center space-y-4">
-              <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
-              </div>
-
+            {/* Sticky Footer */}
+            <div className="px-6 py-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div>
-                <p className="text-xs font-mono font-semibold text-emerald-700">
-                  Order #{confirmedOrder.id}
-                </p>
-                <h3 className="text-xl font-bold text-slate-900 mt-1">
-                  Order Placed Successfully!
-                </h3>
-                <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto">
-                  Your DuitNow receipt has been sent to{' '}
-                  <span className="font-semibold text-slate-900">{confirmedOrder.store_name}</span>.
-                  Stock has been reserved while the seller verifies your payment.
-                </p>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-left space-y-1.5 max-w-sm mx-auto">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Status</span>
-                  <span className="font-semibold text-amber-700">{confirmedOrder.status}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Fulfillment</span>
-                  <span className="font-medium text-slate-900">
-                    {confirmedOrder.pickup_method} · {confirmedOrder.pickup_detail}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Amount Paid</span>
-                  <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatRM(confirmedOrder.total_price)}
-                  </span>
+                <div className="text-[11px] text-slate-500">Total Amount</div>
+                <div className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
+                  {formatRM(summary.total_price)}
                 </div>
               </div>
-
-              <div className="flex items-center justify-center gap-3 pt-2">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                  onClick={handleClose}
+                  className="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
                 >
-                  Continue Browsing
+                  Cancel
                 </button>
                 <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onViewMyOrders();
-                  }}
-                  className="px-5 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
+                  type="submit"
+                  className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all active:scale-95 shadow-sm"
                 >
-                  View My Orders
+                  Submit Order &amp; Get Collection PIN
                 </button>
               </div>
             </div>
-          )}
-        </div>
+          </form>
+        )}
       </div>
     </div>
   );

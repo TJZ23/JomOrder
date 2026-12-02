@@ -1,14 +1,23 @@
 import { useCallback, useMemo, useState } from 'react';
-import { SEED_ORDERS, SEED_PRODUCTS, SEED_STORES, SEED_USERS } from '../data/seedData';
+import {
+  SEED_ORDERS,
+  SEED_PRODUCTS,
+  SEED_REVIEWS,
+  SEED_STORES,
+  SEED_USERS,
+} from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
 import type {
   ActivePage,
+  AIReceiptScanResult,
   CartMap,
+  CartNotesMap,
+  FulfillmentType,
   Order,
   OrderItem,
   OrderStatus,
-  PickupMethod,
   Product,
+  Review,
   Store,
   StoreCategory,
   ToastMessage,
@@ -17,6 +26,7 @@ import type {
 } from '../types/jomorder';
 import {
   adjustProductStock,
+  generateAiReceiptReport,
   isMalaysianStudentEmail,
   normalizeMalaysianPhone,
   placeOrderTransition,
@@ -26,13 +36,16 @@ import {
 import { useLocalStorage } from './useLocalStorage';
 
 const STORAGE_KEYS = {
-  users: 'jomorder_v1_users',
-  stores: 'jomorder_v1_stores',
-  products: 'jomorder_v1_products',
-  orders: 'jomorder_v1_orders',
-  currentUserId: 'jomorder_v1_current_user_id',
-  carts: 'jomorder_v1_carts',
-  guestOrderIds: 'jomorder_v1_guest_order_ids',
+  users: 'jomorder_v4_users',
+  stores: 'jomorder_v4_stores',
+  products: 'jomorder_v4_products',
+  orders: 'jomorder_v4_orders',
+  reviews: 'jomorder_v4_reviews',
+  currentUserId: 'jomorder_v4_current_user_id',
+  carts: 'jomorder_v4_carts',
+  cartNotes: 'jomorder_v4_cart_notes',
+  prepChecked: 'jomorder_v4_prep_checked',
+  guestOrderIds: 'jomorder_v4_guest_order_ids',
 };
 
 export function useJomOrderState() {
@@ -40,12 +53,21 @@ export function useJomOrderState() {
   const [stores, setStores] = useLocalStorage<Store[]>(STORAGE_KEYS.stores, SEED_STORES);
   const [products, setProducts] = useLocalStorage<Product[]>(STORAGE_KEYS.products, SEED_PRODUCTS);
   const [orders, setOrders] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, SEED_ORDERS);
+  const [reviews, setReviews] = useLocalStorage<Review[]>(STORAGE_KEYS.reviews, SEED_REVIEWS);
   const [currentUserId, setCurrentUserId] = useLocalStorage<string | null>(
     STORAGE_KEYS.currentUserId,
     'user-ali'
   );
   const [cartsByStore, setCartsByStore] = useLocalStorage<Record<number, CartMap>>(
     STORAGE_KEYS.carts,
+    {}
+  );
+  const [cartNotesByStore, setCartNotesByStore] = useLocalStorage<Record<number, CartNotesMap>>(
+    STORAGE_KEYS.cartNotes,
+    {}
+  );
+  const [prepCheckedIds, setPrepCheckedIds] = useLocalStorage<Record<string, boolean>>(
+    STORAGE_KEYS.prepChecked,
     {}
   );
   const [guestOrderIds, setGuestOrderIds] = useLocalStorage<number[]>(
@@ -63,7 +85,7 @@ export function useJomOrderState() {
     setToasts((prev) => [...prev, { id, type, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    }, 3000);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -97,7 +119,10 @@ export function useJomOrderState() {
   const activeOrderCount = useMemo(
     () =>
       myOrders.filter(
-        (o) => o.status === 'Pending Verification' || o.status === 'Confirmed & Preparing'
+        (o) =>
+          o.status === 'Pending Verification' ||
+          o.status === 'Preparing Order' ||
+          o.status === 'Ready for Pickup'
       ).length,
     [myOrders]
   );
@@ -107,7 +132,6 @@ export function useJomOrderState() {
     [stores, selectedStoreId]
   );
 
-  // Navigation helpers
   const visitStore = useCallback((storeId: number) => {
     setSelectedStoreId(storeId);
     setActivePage('storefront');
@@ -119,12 +143,11 @@ export function useJomOrderState() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Auth actions
   const switchDemoUser = useCallback(
     (userId: string | null) => {
       setCurrentUserId(userId);
       if (!userId) {
-        addToast('Signed out to Guest mode.', 'info');
+        addToast('Switched to Instant Guest Buyer mode.', 'info');
         if (activePage === 'seller-dashboard') {
           setActivePage('marketplace');
         }
@@ -135,12 +158,16 @@ export function useJomOrderState() {
         addToast(`Switched to ${user.full_name} (${user.role}).`, 'info');
         if (user.role === 'buyer' && activePage === 'seller-dashboard') {
           setActivePage('marketplace');
-        } else if (user.role === 'seller' && activePage === 'my-orders') {
+        } else if (user.role === 'seller') {
+          const firstOwned = stores.find((s) => s.owner_id === user.id);
+          if (firstOwned) {
+            setSellerActiveStoreId(firstOwned.id);
+          }
           setActivePage('seller-dashboard');
         }
       }
     },
-    [users, activePage, setCurrentUserId, addToast]
+    [users, stores, activePage, setCurrentUserId, addToast]
   );
 
   const signIn = useCallback(
@@ -169,6 +196,7 @@ export function useJomOrderState() {
       if (users.some((u) => u.email.toLowerCase() === normalized)) {
         return { ok: false, error: 'An account with this email already exists.' };
       }
+      const isEdu = isMalaysianStudentEmail(normalized);
       const newUser: UserProfile = {
         id: `user-${Date.now()}`,
         email: normalized,
@@ -177,7 +205,8 @@ export function useJomOrderState() {
         phone: normalizeMalaysianPhone(input.phone),
         role: input.role,
         is_verified: false,
-        is_student_email: isMalaysianStudentEmail(normalized),
+        is_student_email: isEdu,
+        university: isEdu ? 'Malaysian Campus (.edu.my)' : undefined,
         created_at: new Date().toISOString(),
       };
       setUsers((prev) => [...prev, newUser]);
@@ -192,7 +221,7 @@ export function useJomOrderState() {
         prev.map((u) => (u.id === userId ? { ...u, is_verified: true } : u))
       );
       setCurrentUserId(userId);
-      addToast('Account verified! Welcome to JomOrder.', 'success');
+      addToast('Account verified! Welcome to JomOrder Pro.', 'success');
     },
     [setUsers, setCurrentUserId, addToast]
   );
@@ -202,10 +231,9 @@ export function useJomOrderState() {
     if (activePage === 'seller-dashboard') {
       setActivePage('marketplace');
     }
-    addToast('You have been logged out.', 'info');
+    addToast('Logged out to Guest mode.', 'info');
   }, [setCurrentUserId, activePage, addToast]);
 
-  // Cart actions
   const setCartQty = useCallback(
     (storeId: number, productId: number, qty: number) => {
       const product = products.find((p) => p.id === productId);
@@ -224,6 +252,21 @@ export function useJomOrderState() {
     [products, setCartsByStore]
   );
 
+  const setCartNote = useCallback(
+    (storeId: number, productId: number, note: string) => {
+      setCartNotesByStore((prev) => {
+        const storeNotes = { ...(prev[storeId] ?? {}) };
+        if (!note) {
+          delete storeNotes[productId];
+        } else {
+          storeNotes[productId] = note;
+        }
+        return { ...prev, [storeId]: storeNotes };
+      });
+    },
+    [setCartNotesByStore]
+  );
+
   const clearStoreCart = useCallback(
     (storeId: number) => {
       setCartsByStore((prev) => {
@@ -231,22 +274,27 @@ export function useJomOrderState() {
         delete next[storeId];
         return next;
       });
+      setCartNotesByStore((prev) => {
+        const next = { ...prev };
+        delete next[storeId];
+        return next;
+      });
     },
-    [setCartsByStore]
+    [setCartsByStore, setCartNotesByStore]
   );
 
-  // Checkout / Order placement
   const submitOrder = useCallback(
     (params: {
       store: Store;
       buyerName: string;
       buyerPhone: string;
-      pickupMethod: PickupMethod;
-      pickupDetail: string;
+      fulfillmentType: FulfillmentType;
+      fulfillmentDetail: string;
+      batchSlot: string;
       items: OrderItem[];
       paymentProofUrl: string;
     }): Order => {
-      const buyerId = currentUser ? currentUser.id : `guest-${normalizeMalaysianPhone(params.buyerPhone)}`;
+      const buyerId = currentUser ? currentUser.id : 'guest';
       const result = placeOrderTransition({
         ...params,
         buyerId,
@@ -259,13 +307,15 @@ export function useJomOrderState() {
         setGuestOrderIds((prev) => [result.newOrder.id, ...prev]);
       }
       clearStoreCart(params.store.id);
-      addToast(`Order #${result.newOrder.id} submitted for verification!`, 'success');
+      addToast(
+        `Order #${result.newOrder.id} placed! Collection PIN: #${result.newOrder.pickup_pin}`,
+        'success'
+      );
       return result.newOrder;
     },
     [currentUser, orders, products, setOrders, setProducts, setGuestOrderIds, clearStoreCart, addToast]
   );
 
-  // Seller order status transition
   const updateOrderStatus = useCallback(
     (orderId: number, nextStatus: OrderStatus) => {
       const result = updateOrderStatusTransition({
@@ -276,27 +326,148 @@ export function useJomOrderState() {
       });
       setOrders(result.orders);
       setProducts(result.products);
-      if (nextStatus === 'Confirmed & Preparing') {
-        addToast(`Order #${orderId} verified & confirmed.`, 'success');
-      } else if (nextStatus === 'Ready / Completed') {
-        addToast(`Order #${orderId} marked as Ready / Completed.`, 'success');
+      if (nextStatus === 'Preparing Order') {
+        addToast(`Order #${orderId} verified — now preparing!`, 'success');
+      } else if (nextStatus === 'Ready for Pickup') {
+        addToast(`Order #${orderId} is Ready for Pickup!`, 'success');
+      } else if (nextStatus === 'Completed') {
+        addToast(`Order #${orderId} handed over & completed!`, 'success');
       } else if (nextStatus === 'Rejected') {
-        addToast(`Order #${orderId} rejected and stock restored.`, 'info');
+        addToast(`Order #${orderId} rejected and stock restored.`, 'warning');
       }
     },
     [orders, products, setOrders, setProducts, addToast]
   );
 
-  // Store creation & updates
+  const attachAiReport = useCallback(
+    (orderId: number, report: AIReceiptScanResult) => {
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, ai_scan_result: report } : o))
+      );
+      addToast(
+        `AI Scanner matched ${report.reference_no} (${report.confidence_score}% Verified).`,
+        'info'
+      );
+    },
+    [setOrders, addToast]
+  );
+
+  const autoVerifyAndConfirmOrder = useCallback(
+    (orderId: number, report: AIReceiptScanResult) => {
+      const result = updateOrderStatusTransition({
+        orderId,
+        nextStatus: 'Preparing Order',
+        orders,
+        products,
+      });
+      setOrders(
+        result.orders.map((o) => (o.id === orderId ? { ...o, ai_scan_result: report } : o))
+      );
+      setProducts(result.products);
+      addToast(`AI Auto-Verified & moved Order #${orderId} to Preparing!`, 'success');
+    },
+    [orders, products, setOrders, setProducts, addToast]
+  );
+
+  const batchVerifyAllPending = useCallback(
+    (storeId: number) => {
+      const pendingCount = orders.filter(
+        (o) => o.store_id === storeId && o.status === 'Pending Verification'
+      ).length;
+      if (pendingCount === 0) return;
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.store_id === storeId && o.status === 'Pending Verification'
+            ? {
+                ...o,
+                status: 'Preparing Order',
+                ai_scan_result: o.ai_scan_result ?? generateAiReceiptReport(o),
+              }
+            : o
+        )
+      );
+      addToast(`Verified all ${pendingCount} pending receipts!`, 'success');
+    },
+    [orders, setOrders, addToast]
+  );
+
+  const batchMarkAllReady = useCallback(
+    (storeId: number) => {
+      const preparingCount = orders.filter(
+        (o) => o.store_id === storeId && o.status === 'Preparing Order'
+      ).length;
+      if (preparingCount === 0) return;
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.store_id === storeId && o.status === 'Preparing Order'
+            ? { ...o, status: 'Ready for Pickup' }
+            : o
+        )
+      );
+      addToast(
+        `Drop Ready! Alerted ${preparingCount} buyer${preparingCount > 1 ? 's' : ''} — Pickup Passes updated!`,
+        'success'
+      );
+    },
+    [orders, setOrders, addToast]
+  );
+
+  const togglePrepItem = useCallback(
+    (storeId: number, productId: number) => {
+      const key = `${storeId}-${productId}`;
+      setPrepCheckedIds((prev) => ({
+        ...prev,
+        [key]: !prev[key],
+      }));
+    },
+    [setPrepCheckedIds]
+  );
+
+  const submitReview = useCallback(
+    (input: {
+      store_id: number;
+      order_id: number;
+      buyer_name: string;
+      rating: number;
+      comment: string;
+      photo_url?: string;
+    }) => {
+      const nextId = reviews.reduce((maxId, r) => Math.max(maxId, r.id), 0) + 1;
+      const newReview: Review = {
+        id: nextId,
+        store_id: input.store_id,
+        order_id: input.order_id,
+        buyer_name: input.buyer_name.trim(),
+        rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+        comment: input.comment.trim(),
+        ...(input.photo_url ? { photo_url: input.photo_url } : {}),
+        created_at: new Date().toISOString(),
+      };
+      setReviews((prev) => [newReview, ...prev]);
+      setOrders((prev) =>
+        prev.map((o) => (o.id === input.order_id ? { ...o, has_review: true } : o))
+      );
+      addToast('Thanks! Your drop photo review is now live.', 'success');
+    },
+    [reviews, setReviews, setOrders, addToast]
+  );
+
   const createStore = useCallback(
     (input: {
       store_name: string;
       category: StoreCategory;
       seller_phone: string;
+      tagline: string;
       announcement: string;
       pickup_locations: string[];
+      drop_batches: string[];
       delivery_fee: number;
+      free_delivery_threshold: number;
+      bank_details: string;
       duitnow_qr_url: string;
+      instagram_handle?: string;
     }): Store | null => {
       if (!currentUser) return null;
       const nextId = stores.reduce((maxId, s) => Math.max(maxId, s.id), 0) + 1;
@@ -308,12 +479,21 @@ export function useJomOrderState() {
         seller_name: currentUser.full_name,
         seller_phone: normalizeMalaysianPhone(input.seller_phone),
         category: input.category,
+        tagline: input.tagline.trim() || 'Fresh campus drops & zero-chaos DuitNow checkout.',
         announcement: input.announcement.trim(),
         pickup_locations: input.pickup_locations,
+        drop_batches:
+          input.drop_batches.length > 0
+            ? input.drop_batches
+            : ['Today 4:30 PM (Dorm Drop)', 'Tomorrow 9:00 AM (Library Meetup)', 'Flexible Meetup'],
         delivery_fee: input.delivery_fee,
+        free_delivery_threshold: input.free_delivery_threshold,
         duitnow_qr_url:
           input.duitnow_qr_url || generateDuitNowQrDataUrl(input.store_name, `MY-JOM-${nextId}00`),
+        bank_details:
+          input.bank_details.trim() || `Maybank 164289001122 - ${currentUser.full_name}`,
         is_open: true,
+        instagram_handle: input.instagram_handle?.trim() || undefined,
       };
       setStores((prev) => [newStore, ...prev]);
       if (currentUser.role !== 'seller') {
@@ -323,7 +503,7 @@ export function useJomOrderState() {
       }
       setSellerActiveStoreId(newStore.id);
       setActivePage('seller-dashboard');
-      addToast(`Shop "${newStore.store_name}" is now live!`, 'success');
+      addToast(`Creator shop "${newStore.store_name}" is now live!`, 'success');
       return newStore;
     },
     [currentUser, stores, setStores, setUsers, addToast]
@@ -331,10 +511,8 @@ export function useJomOrderState() {
 
   const updateStore = useCallback(
     (storeId: number, patch: Partial<Store>) => {
-      setStores((prev) =>
-        prev.map((s) => (s.id === storeId ? { ...s, ...patch } : s))
-      );
-      addToast('Store settings updated.', 'success');
+      setStores((prev) => prev.map((s) => (s.id === storeId ? { ...s, ...patch } : s)));
+      addToast('Creator shop settings saved.', 'success');
     },
     [setStores, addToast]
   );
@@ -346,8 +524,8 @@ export function useJomOrderState() {
           if (s.id !== storeId) return s;
           const next = !s.is_open;
           addToast(
-            next ? `${s.store_name} is now Open for orders.` : `${s.store_name} is now Closed.`,
-            'info'
+            next ? `${s.store_name} is now Open for drops.` : `${s.store_name} is now Paused.`,
+            next ? 'info' : 'warning'
           );
           return { ...s, is_open: next };
         })
@@ -356,7 +534,6 @@ export function useJomOrderState() {
     [setStores, addToast]
   );
 
-  // Product management
   const addProduct = useCallback(
     (input: {
       store_id: number;
@@ -365,6 +542,7 @@ export function useJomOrderState() {
       price: number;
       stock: number;
       image_url: string;
+      tags?: string[];
     }) => {
       const nextId = products.reduce((maxId, p) => Math.max(maxId, p.id), 100) + 1;
       const newProduct: Product = {
@@ -375,10 +553,11 @@ export function useJomOrderState() {
         price: Math.round(input.price * 100) / 100,
         stock: Math.max(0, Math.floor(input.stock)),
         image_url: input.image_url.trim(),
+        tags: input.tags && input.tags.length > 0 ? input.tags : ['Fresh Drop'],
         is_available: Math.max(0, Math.floor(input.stock)) > 0,
       };
       setProducts((prev) => [newProduct, ...prev]);
-      addToast(`Added "${newProduct.name}" to inventory.`, 'success');
+      addToast(`Added "${newProduct.name}" to your drop!`, 'success');
     },
     [products, setProducts, addToast]
   );
@@ -388,7 +567,8 @@ export function useJomOrderState() {
       setProducts((prev) =>
         prev.map((p) => {
           if (p.id !== productId) return p;
-          const nextStock = patch.stock !== undefined ? Math.max(0, Math.floor(patch.stock)) : p.stock;
+          const nextStock =
+            patch.stock !== undefined ? Math.max(0, Math.floor(patch.stock)) : p.stock;
           return {
             ...p,
             ...patch,
@@ -397,7 +577,7 @@ export function useJomOrderState() {
           };
         })
       );
-      addToast('Product updated.', 'success');
+      addToast('Drop item updated.', 'success');
     },
     [setProducts, addToast]
   );
@@ -409,7 +589,10 @@ export function useJomOrderState() {
       if (target) {
         const nextStock =
           mode === 'set' ? Math.max(0, value) : Math.max(0, target.stock + value);
-        addToast(`${target.name}: stock updated to ${nextStock}.`, 'info');
+        addToast(
+          `${target.name}: stock updated to ${nextStock}.`,
+          nextStock === 0 ? 'warning' : 'info'
+        );
       }
     },
     [products, setProducts, addToast]
@@ -420,29 +603,65 @@ export function useJomOrderState() {
       const target = products.find((p) => p.id === productId);
       setProducts((prev) => prev.filter((p) => p.id !== productId));
       if (target) {
-        addToast(`Removed "${target.name}".`, 'info');
+        addToast(`Removed "${target.name}".`, 'warning');
       }
     },
     [products, setProducts, addToast]
   );
 
+  // Judge Guided Tour helpers
+  const startExpressCheckoutTour = useCallback(() => {
+    setCurrentUserId(null); // Guest buyer mode
+    setSelectedStoreId(1); // Chloe's Matcha & Artisan Bakes
+    setCartsByStore((prev) => ({
+      ...prev,
+      1: {
+        101: 1,
+        102: 1,
+      },
+    }));
+    setCartNotesByStore((prev) => ({
+      ...prev,
+      1: {
+        101: 'Less sweet please',
+      },
+    }));
+    setActivePage('storefront');
+    addToast('Guest Express Tour: 2 items from Chloe’s Bakes ready in DuitNow Checkout!', 'info');
+  }, [setCurrentUserId, setCartsByStore, setCartNotesByStore, addToast]);
+
   const resetDemoData = useCallback(() => {
+    try {
+      Object.keys(window.localStorage).forEach((key) => {
+        if (key.startsWith('jomorder_')) {
+          window.localStorage.removeItem(key);
+        }
+      });
+    } catch {
+      // Ignore storage removal errors
+    }
     setUsers(SEED_USERS);
     setStores(SEED_STORES);
     setProducts(SEED_PRODUCTS);
     setOrders(SEED_ORDERS);
+    setReviews(SEED_REVIEWS);
     setCurrentUserId('user-ali');
     setCartsByStore({});
+    setCartNotesByStore({});
+    setPrepCheckedIds({});
     setGuestOrderIds([]);
     setActivePage('marketplace');
-    addToast('Demo data restored to initial Malaysian seed dataset.', 'info');
+    addToast('Hackathon Demo State restored cleanly!', 'info');
   }, [
     setUsers,
     setStores,
     setProducts,
     setOrders,
+    setReviews,
     setCurrentUserId,
     setCartsByStore,
+    setCartNotesByStore,
+    setPrepCheckedIds,
     setGuestOrderIds,
     addToast,
   ]);
@@ -452,6 +671,7 @@ export function useJomOrderState() {
     stores,
     products,
     orders,
+    reviews,
     currentUser,
     userStores,
     activeSellerStore,
@@ -461,6 +681,8 @@ export function useJomOrderState() {
     selectedStore,
     activePage,
     cartsByStore,
+    cartNotesByStore,
+    prepCheckedIds,
     toasts,
     dismissToast,
     addToast,
@@ -472,9 +694,17 @@ export function useJomOrderState() {
     verifyUserOtp,
     logout,
     setCartQty,
+    setCartNote,
     clearStoreCart,
     submitOrder,
     updateOrderStatus,
+    attachAiReport,
+    autoVerifyAndConfirmOrder,
+    batchVerifyAllPending,
+    batchMarkAllReady,
+    startExpressCheckoutTour,
+    togglePrepItem,
+    submitReview,
     createStore,
     updateStore,
     toggleStoreOpen,

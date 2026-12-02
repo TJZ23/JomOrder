@@ -1,7 +1,7 @@
-import { AlertCircle, QrCode, Store as StoreIcon, Upload, X } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, Instagram, Sparkles, Store as StoreIcon, Upload, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
-import type { StoreCategory, UserProfile } from '../types/jomorder';
+import type { Store, StoreCategory, UserProfile } from '../types/jomorder';
 
 interface CreateStoreModalProps {
   isOpen: boolean;
@@ -11,18 +11,24 @@ interface CreateStoreModalProps {
     store_name: string;
     category: StoreCategory;
     seller_phone: string;
+    tagline: string;
     announcement: string;
     pickup_locations: string[];
+    drop_batches: string[];
     delivery_fee: number;
+    free_delivery_threshold: number;
+    bank_details: string;
     duitnow_qr_url: string;
-  }) => void;
+    instagram_handle?: string;
+  }) => Store | null;
+  onRequireAuth: () => void;
 }
 
 const CATEGORIES: StoreCategory[] = [
-  'Food & Homemade',
-  'Preloved & Thrift',
+  'Campus Bites & Bakes',
+  'Thrift & Vintage',
   'Crafts & Merch',
-  'Events & Services',
+  'Gadgets & Dorm',
 ];
 
 export function CreateStoreModal({
@@ -30,33 +36,50 @@ export function CreateStoreModal({
   currentUser,
   onClose,
   onCreateStore,
+  onRequireAuth,
 }: CreateStoreModalProps) {
   const [storeName, setStoreName] = useState('');
-  const [category, setCategory] = useState<StoreCategory>('Food & Homemade');
+  const [category, setCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
-  const [announcement, setAnnouncement] = useState(
-    'Open for campus pre-orders! Scan DuitNow QR and upload receipt to confirm.'
-  );
+  const [tagline, setTagline] = useState('');
+  const [announcement, setAnnouncement] = useState('');
   const [pickupLocationsText, setPickupLocationsText] = useState(
-    'Residential College Block A, Main Student Foyer'
+    '7th College Block B Foyer, UM Central Library Bench'
   );
-  const [deliveryFee, setDeliveryFee] = useState('2.00');
-  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [dropBatchesText, setDropBatchesText] = useState(
+    'Today 4:30 PM (Dorm Drop), Tomorrow 9:00 AM (Library Meetup)'
+  );
+  const [deliveryFee, setDeliveryFee] = useState('1.50');
+  const [freeThreshold, setFreeThreshold] = useState('18.00');
+  const [bankDetails, setBankDetails] = useState('Maybank 164289001122');
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [qrUrl, setQrUrl] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (currentUser?.phone) {
+      setSellerPhone(currentUser.phone);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const previewQr =
-    qrDataUrl ||
-    generateDuitNowQrDataUrl(storeName.trim() || 'Your JomOrder Shop', 'MY-NEW-SHOP');
-
-  const handleQrFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setQrDataUrl(reader.result);
+        setQrUrl(reader.result);
       }
     };
     reader.readAsDataURL(file);
@@ -66,35 +89,49 @@ export function CreateStoreModal({
     e.preventDefault();
     setError('');
 
-    if (!storeName.trim()) {
-      setError('Please enter your store name.');
-      return;
-    }
-    if (!sellerPhone.trim()) {
-      setError('Please enter your WhatsApp phone number.');
+    if (!currentUser) {
+      onClose();
+      onRequireAuth();
       return;
     }
 
-    const locations = pickupLocationsText
+    if (!storeName.trim()) {
+      setError('Please enter your Creator Drop Shop name.');
+      return;
+    }
+
+    const pickupLocations = pickupLocationsText
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    if (locations.length === 0) {
-      setError('Please enter at least one self-pickup location.');
+    const dropBatches = dropBatchesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (pickupLocations.length === 0) {
+      setError('Please enter at least one campus self-pickup point.');
       return;
     }
 
-    const parsedFee = Math.max(0, Number.parseFloat(deliveryFee) || 0);
+    const fee = Math.max(0, Number.parseFloat(deliveryFee) || 0);
+    const threshold = Math.max(0, Number.parseFloat(freeThreshold) || 0);
 
     onCreateStore({
       store_name: storeName,
       category,
       seller_phone: sellerPhone,
-      announcement,
-      pickup_locations: locations,
-      delivery_fee: parsedFee,
-      duitnow_qr_url: qrDataUrl || previewQr,
+      tagline: tagline.trim() || 'Fresh campus drops with zero-chaos DuitNow QR checkout.',
+      announcement:
+        announcement.trim() || 'New campus drop live now! Order below and collect with your PIN.',
+      pickup_locations: pickupLocations,
+      drop_batches: dropBatches,
+      delivery_fee: fee,
+      free_delivery_threshold: threshold,
+      bank_details: bankDetails,
+      duitnow_qr_url: qrUrl || generateDuitNowQrDataUrl(storeName),
+      instagram_handle: instagramHandle.trim() || undefined,
     });
     onClose();
   };
@@ -104,22 +141,24 @@ export function CreateStoreModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Create Your JomOrder Store"
+      aria-label="Launch Creator Drop Shop"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto"
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-              <StoreIcon className="w-5 h-5" aria-hidden="true" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+              <StoreIcon className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Create Your Store</h2>
+              <h2 className="font-display text-base font-extrabold text-slate-900">
+                Launch Your Creator Drop Shop
+              </h2>
               <p className="text-xs text-slate-500">
-                Launch your DuitNow QR storefront in under a minute
+                Go live in 60 seconds with instant DuitNow QR &amp; PIN passes.
               </p>
             </div>
           </div>
@@ -127,44 +166,60 @@ export function CreateStoreModal({
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close store wizard"
+            aria-label="Close launch shop modal"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {!currentUser && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center justify-between gap-3">
+              <span>Sign in with your student email or demo account to publish a shop.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequireAuth();
+                }}
+                className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-lg shrink-0"
+              >
+                Sign In
+              </button>
+            </div>
+          )}
+
           {error && (
-            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label htmlFor="create-store-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Store Name
+              <label htmlFor="create-store-name" className="block text-xs font-semibold text-slate-700 mb-1">
+                Creator Shop Name
               </label>
               <input
                 id="create-store-name"
                 type="text"
                 value={storeName}
                 onChange={(e) => setStoreName(e.target.value)}
-                placeholder="e.g. Aisyah's Matcha & Cookies"
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                placeholder="e.g., Aina's Matcha & Cookies"
+                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
             <div>
-              <label htmlFor="create-store-category" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Category
+              <label htmlFor="create-store-category" className="block text-xs font-semibold text-slate-700 mb-1">
+                Drop Category
               </label>
               <select
                 id="create-store-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as StoreCategory)}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -175,10 +230,10 @@ export function CreateStoreModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label htmlFor="create-store-phone" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Seller WhatsApp Number
+              <label htmlFor="create-store-phone" className="block text-xs font-semibold text-slate-700 mb-1">
+                WhatsApp Number
               </label>
               <input
                 id="create-store-phone"
@@ -186,94 +241,155 @@ export function CreateStoreModal({
                 value={sellerPhone}
                 onChange={(e) => setSellerPhone(e.target.value)}
                 placeholder="60123456789"
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
             <div>
-              <label htmlFor="create-store-fee" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Room / Campus Delivery Fee (RM)
+              <label htmlFor="create-store-ig" className="block text-xs font-semibold text-slate-700 mb-1">
+                Instagram Handle (optional)
+              </label>
+              <div className="relative">
+                <Instagram
+                  className="w-4 h-4 text-rose-500 absolute left-3 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  id="create-store-ig"
+                  type="text"
+                  value={instagramHandle}
+                  onChange={(e) => setInstagramHandle(e.target.value)}
+                  placeholder="@yourdrop.kl"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="create-store-tagline" className="block text-xs font-semibold text-slate-700 mb-1">
+              Short Tagline
+            </label>
+            <input
+              id="create-store-tagline"
+              type="text"
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="e.g., Small batch matcha & cookies baked fresh in 7th College"
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="create-store-announcement" className="block text-xs font-semibold text-slate-700 mb-1">
+              Drop Banner Announcement
+            </label>
+            <input
+              id="create-store-announcement"
+              type="text"
+              value={announcement}
+              onChange={(e) => setAnnouncement(e.target.value)}
+              placeholder="e.g., Today 4:30 PM drop is LIVE! Free delivery above RM 18."
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label htmlFor="create-store-pickups" className="block text-xs font-semibold text-slate-700 mb-1">
+                Pickup Points (comma-separated)
               </label>
               <input
-                id="create-store-fee"
-                type="number"
-                min="0"
-                step="0.50"
-                value={deliveryFee}
-                onChange={(e) => setDeliveryFee(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                id="create-store-pickups"
+                type="text"
+                value={pickupLocationsText}
+                onChange={(e) => setPickupLocationsText(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-store-batches" className="block text-xs font-semibold text-slate-700 mb-1">
+                Drop Batches (comma-separated)
+              </label>
+              <input
+                id="create-store-batches"
+                type="text"
+                value={dropBatchesText}
+                onChange={(e) => setDropBatchesText(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
           </div>
 
-          <div>
-            <label htmlFor="create-store-locations" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Self-Pickup Locations (comma-separated)
-            </label>
-            <input
-              id="create-store-locations"
-              type="text"
-              value={pickupLocationsText}
-              onChange={(e) => setPickupLocationsText(e.target.value)}
-              placeholder="Block B Lobby, Central Library Entrance"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="create-store-announcement" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Store Announcement / Batch Schedule
-            </label>
-            <textarea
-              id="create-store-announcement"
-              rows={2}
-              value={announcement}
-              onChange={(e) => setAnnouncement(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
-          </div>
-
-          {/* DuitNow QR Upload */}
-          <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/60 flex flex-col sm:flex-row items-center gap-4">
-            <img
-              src={previewQr}
-              alt="DuitNow QR Code Preview"
-              className="w-28 h-32 object-contain rounded-lg bg-white border border-rose-200 p-1 shrink-0"
-            />
-            <div className="flex-1 space-y-2 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-2 text-sm font-semibold text-rose-900">
-                <QrCode className="w-4 h-4 text-rose-600" aria-hidden="true" />
-                DuitNow QR Code
-              </div>
-              <p className="text-xs text-slate-600">
-                Upload your personal TNG eWallet, MAE, or Bank DuitNow QR image. If skipped, a demo DuitNow QR is pre-generated for your shop.
-              </p>
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-50 cursor-pointer transition-colors">
-                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                Upload DuitNow QR Image
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleQrFileChange}
-                  className="sr-only"
-                />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label htmlFor="create-store-fee" className="block text-xs font-semibold text-slate-700 mb-1">
+                Dorm Delivery (RM)
               </label>
+              <input
+                id="create-store-fee"
+                type="number"
+                step="0.50"
+                min="0"
+                value={deliveryFee}
+                onChange={(e) => setDeliveryFee(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
             </div>
+            <div>
+              <label htmlFor="create-store-threshold" className="block text-xs font-semibold text-slate-700 mb-1">
+                Free Above (RM)
+              </label>
+              <input
+                id="create-store-threshold"
+                type="number"
+                step="1"
+                min="0"
+                value={freeThreshold}
+                onChange={(e) => setFreeThreshold(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-store-bank" className="block text-xs font-semibold text-slate-700 mb-1">
+                Bank Account Info
+              </label>
+              <input
+                id="create-store-bank"
+                type="text"
+                value={bankDetails}
+                onChange={(e) => setBankDetails(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-600">
+              <div className="font-bold text-slate-800">DuitNow QR Code</div>
+              <div>Upload your own or auto-generate a demo Malaysian DuitNow QR.</div>
+            </div>
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer">
+              <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+              {qrUrl ? 'Custom QR Ready' : 'Upload QR Image'}
+              <input type="file" accept="image/*" onChange={handleQrUpload} className="sr-only" />
+            </label>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 rounded-lg"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95"
             >
-              Launch My Shop
+              <Sparkles className="w-4 h-4 text-amber-300" aria-hidden="true" />
+              Publish Creator Drop
             </button>
           </div>
         </form>

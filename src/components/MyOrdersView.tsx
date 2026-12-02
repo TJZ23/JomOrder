@@ -1,239 +1,322 @@
 import {
-  AlertTriangle,
+  Camera,
   CheckCircle2,
   Clock,
-  Eye,
+  MapPin,
   MessageCircle,
-  PackageCheck,
-  ShoppingBag,
+  Package,
+  Receipt,
+  Search,
+  Star,
+  Ticket,
+  XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
-import type { Order, Store } from '../types/jomorder';
+import { useMemo, useState } from 'react';
+import type { Order, OrderStatus, Store } from '../types/jomorder';
 import {
   buildBuyerOrderWhatsAppMessage,
   buildWhatsAppUrl,
   formatOrderTimestamp,
   formatRM,
+  lookupOrdersByPinOrPhone,
 } from '../utils/commerce';
-import { ReceiptLightboxModal } from './ReceiptLightboxModal';
 
 interface MyOrdersViewProps {
-  orders: Order[];
+  myOrders: Order[];
+  allOrders: Order[];
   stores: Store[];
-  onExploreShops: () => void;
+  onExploreMarketplace: () => void;
+  onOpenReceipt: (order: Order) => void;
+  onOpenReview: (order: Order) => void;
 }
 
-const PROGRESS_STEPS = [
-  {
-    status: 'Pending Verification',
-    label: 'Pending Verification',
-    hint: 'Receipt uploaded, waiting for seller',
-  },
-  {
-    status: 'Confirmed & Preparing',
-    label: 'Confirmed & Preparing',
-    hint: 'Payment verified by seller!',
-  },
-  {
-    status: 'Ready / Completed',
-    label: 'Ready / Completed',
-    hint: 'Ready for pickup or delivered!',
-  },
-] as const;
+const PROGRESS_STEPS: Array<{ key: OrderStatus; label: string }> = [
+  { key: 'Pending Verification', label: 'Payment Verifying' },
+  { key: 'Preparing Order', label: 'In the Oven / Prepping' },
+  { key: 'Ready for Pickup', label: 'Ready for Drop-off' },
+  { key: 'Completed', label: 'Collected' },
+];
 
-export function MyOrdersView({ orders, stores, onExploreShops }: MyOrdersViewProps) {
-  const [lightboxOrder, setLightboxOrder] = useState<Order | null>(null);
+function getStepIndex(status: OrderStatus): number {
+  switch (status) {
+    case 'Pending Verification':
+      return 0;
+    case 'Preparing Order':
+      return 1;
+    case 'Ready for Pickup':
+      return 2;
+    case 'Completed':
+      return 3;
+    default:
+      return -1;
+  }
+}
+
+export function MyOrdersView({
+  myOrders,
+  allOrders,
+  stores,
+  onExploreMarketplace,
+  onOpenReceipt,
+  onOpenReview,
+}: MyOrdersViewProps) {
+  const [lookupQuery, setLookupQuery] = useState('');
+
+  const lookupResults = useMemo(() => {
+    if (!lookupQuery.trim()) return [];
+    return lookupOrdersByPinOrPhone(allOrders, lookupQuery);
+  }, [allOrders, lookupQuery]);
+
+  const displayedOrders = lookupQuery.trim() ? lookupResults : myOrders;
+
+  const storeById = useMemo(() => new Map(stores.map((s) => [s.id, s])), [stores]);
 
   return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-16 space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold mb-2">
+            <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
+            Digital Collection Pass
+          </span>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-            My Orders
+            My Pass &amp; Live Order Tracker
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Live order tracking, DuitNow receipts, and direct seller WhatsApp links.
+          <p className="text-sm text-slate-500 mt-0.5">
+            Track real-time drop status or search by 4-digit PIN / phone even in Guest mode.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onExploreShops}
-          className="px-4 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors self-start sm:self-auto"
-        >
-          Browse More Shops
-        </button>
+
+        {/* Instant PIN / Phone Lookup */}
+        <div className="w-full md:w-80">
+          <label htmlFor="pass-lookup-input" className="sr-only">
+            Track Pass by 4-digit PIN or phone number
+          </label>
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="pass-lookup-input"
+              type="search"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+              placeholder="Track PIN (e.g. 4821) or Phone..."
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+          {!lookupQuery.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              <span className="text-[11px] text-slate-400 font-medium">Quick lookup:</span>
+              {['4821', '7392', '9184'].map((pin) => (
+                <button
+                  key={pin}
+                  type="button"
+                  onClick={() => setLookupQuery(pin)}
+                  className="px-2 py-0.5 text-[11px] font-mono font-bold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 rounded-md"
+                >
+                  #{pin}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      {orders.length === 0 ? (
-        <div className="mt-8 bg-white border border-slate-200 rounded-2xl p-12 text-center">
-          <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto mb-3" aria-hidden="true" />
-          <h2 className="text-base font-bold text-slate-900">No orders placed yet</h2>
-          <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-            Visit any campus shop, add items to your cart, and pay via DuitNow QR to see live status updates here.
+      {displayedOrders.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center space-y-3">
+          <Package className="w-10 h-10 text-slate-300 mx-auto" aria-hidden="true" />
+          <h2 className="text-base font-bold text-slate-900">
+            {lookupQuery.trim() ? 'No matching collection pass found' : 'No active drop passes yet'}
+          </h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            {lookupQuery.trim()
+              ? 'Try another 4-digit PIN (like 4821 or 7392) or Malaysian phone number.'
+              : 'Explore live campus drops to claim items and get your instant 4-digit collection pass.'}
           </p>
           <button
             type="button"
-            onClick={onExploreShops}
-            className="mt-5 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
+            onClick={lookupQuery.trim() ? () => setLookupQuery('') : onExploreMarketplace}
+            className="mt-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl"
           >
-            Explore Shops
+            {lookupQuery.trim() ? 'Clear Search' : 'Explore Live Drops'}
           </button>
         </div>
       ) : (
-        <div className="mt-6 space-y-5">
-          {orders.map((order) => {
-            const store = stores.find((s) => s.id === order.store_id);
-            const sellerPhone = store?.seller_phone ?? '60123456789';
-            const whatsappHref = buildWhatsAppUrl(
-              sellerPhone,
-              buildBuyerOrderWhatsAppMessage(order)
-            );
-
+        <div className="space-y-5">
+          {displayedOrders.map((order) => {
+            const store = storeById.get(order.store_id);
+            const activeStep = getStepIndex(order.status);
             const isRejected = order.status === 'Rejected';
-            const stepIndex =
-              order.status === 'Pending Verification'
-                ? 0
-                : order.status === 'Confirmed & Preparing'
-                  ? 1
-                  : order.status === 'Ready / Completed'
-                    ? 2
-                    : -1;
+            const canReview =
+              (order.status === 'Ready for Pickup' || order.status === 'Completed') &&
+              !order.has_review;
 
             return (
               <article
                 key={order.id}
-                className="bg-white border border-slate-200 rounded-2xl overflow-hidden"
+                className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xs"
               >
-                {/* Top Summary Row */}
-                <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <span className="font-mono font-bold text-slate-900">Order #{order.id}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatOrderTimestamp(order.created_at)}</span>
+                {/* Digital Pass Ticket Header */}
+                <div className="bg-gradient-to-r from-slate-950 via-emerald-950 to-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-center shrink-0">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider">
+                        Collection PIN
+                      </div>
+                      <div className="font-mono text-2xl font-extrabold leading-none mt-0.5">
+                        #{order.pickup_pin}
+                      </div>
                     </div>
-                    <h2 className="text-base font-bold text-slate-900">{order.store_name}</h2>
+                    <div>
+                      <div className="text-xs text-emerald-300 font-semibold">
+                        Order #{order.id} · {formatOrderTimestamp(order.created_at)}
+                      </div>
+                      <h2 className="font-display text-lg font-extrabold text-white">
+                        {order.store_name}
+                      </h2>
+                      <div className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                        {order.batch_slot}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <div className="text-xs text-slate-500">{order.pickup_method}</div>
-                      <div className="text-base font-bold font-mono text-slate-900 tabular-nums">
-                        {formatRM(order.total_price)}
-                      </div>
+                  <div className="text-right">
+                    <div className="text-xs text-slate-300">Total Paid</div>
+                    <div className="font-mono text-xl font-extrabold text-amber-300 tabular-nums">
+                      {formatRM(order.total_price)}
                     </div>
                   </div>
                 </div>
 
                 <div className="p-6 space-y-5">
-                  {/* Progress Tracker or Rejected Alert */}
+                  {/* 4-Step Dynamic Progress Bar */}
                   {isRejected ? (
-                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3">
-                      <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
-                      <div>
-                        <div className="text-sm font-bold text-rose-900">
-                          Order Rejected by Seller
-                        </div>
-                        <p className="text-xs text-rose-700 mt-0.5">
-                          Payment could not be verified or item became unavailable. Item stock has been restored—please contact the seller on WhatsApp if you have already transferred funds.
-                        </p>
-                      </div>
+                    <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                      <XCircle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                      Order Rejected — Payment could not be matched and item stock has been restored.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {PROGRESS_STEPS.map((st, idx) => {
-                        const completed = idx <= stepIndex;
-                        const current = idx === stepIndex;
-                        const Icon =
-                          idx === 0 ? Clock : idx === 1 ? PackageCheck : CheckCircle2;
-
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {PROGRESS_STEPS.map((step, index) => {
+                        const reached = index <= activeStep;
+                        const current = index === activeStep;
                         return (
                           <div
-                            key={st.status}
-                            className={`p-3.5 rounded-xl border transition-colors ${
+                            key={step.key}
+                            className={`p-3 rounded-2xl border transition-all ${
                               current
-                                ? 'border-emerald-500 bg-emerald-50/70'
-                                : completed
-                                  ? 'border-emerald-200 bg-emerald-50/30'
-                                  : 'border-slate-200 bg-slate-50/40'
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs'
+                                : reached
+                                  ? 'bg-emerald-600/10 border-emerald-200 text-emerald-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-400'
                             }`}
                           >
-                            <div className="flex items-center gap-2">
-                              <Icon
-                                className={`w-4 h-4 shrink-0 ${
-                                  completed ? 'text-emerald-600' : 'text-slate-400'
-                                }`}
-                                aria-hidden="true"
-                              />
-                              <span
-                                className={`text-xs font-bold ${
-                                  completed ? 'text-emerald-950' : 'text-slate-500'
-                                }`}
-                              >
-                                {idx + 1}. {st.label}
-                              </span>
+                            <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+                              <span>Step {index + 1}</span>
+                              {reached && (
+                                <CheckCircle2
+                                  className="w-3.5 h-3.5 text-emerald-600"
+                                  aria-hidden="true"
+                                />
+                              )}
                             </div>
-                            <p className="text-[11px] text-slate-600 mt-1">{st.hint}</p>
+                            <div className="text-xs font-bold leading-snug">{step.label}</div>
                           </div>
                         );
                       })}
                     </div>
                   )}
 
-                  {/* Items & Fulfillment Breakdown */}
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-2 border-t border-slate-100">
-                    <div className="md:col-span-7 space-y-1.5 text-xs">
-                      <div className="font-semibold text-slate-700 mb-1">Items Ordered</div>
-                      {order.items.map((item) => (
-                        <div key={item.product_id} className="flex justify-between text-slate-600">
-                          <span>
-                            <span className="font-mono font-semibold text-slate-900">
-                              {item.qty}x
-                            </span>{' '}
-                            {item.name}
+                  {/* Details & Items */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Items Claimed
+                      </div>
+                      {order.items.map((item, idx) => (
+                        <div key={`${item.product_id}-${idx}`} className="text-xs">
+                          <span className="font-bold text-slate-900">
+                            {item.qty}x {item.name}
+                          </span>{' '}
+                          <span className="font-mono text-slate-500">
+                            ({formatRM(item.price * item.qty)})
                           </span>
-                          <span className="font-mono tabular-nums text-slate-900">
-                            {formatRM(item.price * item.qty)}
-                          </span>
+                          {item.custom_note && (
+                            <p className="text-[11px] text-amber-800 italic">
+                              Note: {item.custom_note}
+                            </p>
+                          )}
                         </div>
                       ))}
-                      {order.delivery_fee > 0 && (
-                        <div className="flex justify-between text-slate-500 pt-1">
-                          <span>Delivery Fee</span>
-                          <span className="font-mono tabular-nums">
-                            {formatRM(order.delivery_fee)}
-                          </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Handover Details
+                      </div>
+                      <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                        {order.fulfillment_type}: {order.fulfillment_detail}
+                      </div>
+                      <div className="text-slate-600">
+                        Buyer: {order.buyer_name} (+{order.buyer_phone})
+                      </div>
+                      {order.ai_scan_result && (
+                        <div className="text-emerald-700 font-semibold">
+                          AI Verified Ref: {order.ai_scan_result.reference_no} (
+                          {order.ai_scan_result.confidence_score}%)
                         </div>
                       )}
                     </div>
+                  </div>
 
-                    <div className="md:col-span-5 flex flex-col justify-between gap-3 md:border-l md:border-slate-100 md:pl-4">
-                      <div className="text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800">
-                          {order.pickup_method}:
-                        </span>{' '}
-                        {order.pickup_detail}
-                      </div>
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenReceipt(order)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        View Receipt
+                      </button>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setLightboxOrder(order)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
-                          View Receipt
-                        </button>
+                      {store && (
                         <a
-                          href={whatsappHref}
+                          href={buildWhatsAppUrl(
+                            store.seller_phone,
+                            buildBuyerOrderWhatsAppMessage(order)
+                          )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl"
                         >
-                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                          WhatsApp Seller
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          WhatsApp Creator
                         </a>
-                      </div>
+                      )}
+                    </div>
+
+                    <div>
+                      {canReview ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenReview(order)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all active:scale-95"
+                        >
+                          <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                          Leave Feedback &amp; Photo Proof
+                        </button>
+                      ) : order.has_review ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                          <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
+                          Drop Review Posted
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -242,15 +325,6 @@ export function MyOrdersView({ orders, stores, onExploreShops }: MyOrdersViewPro
           })}
         </div>
       )}
-
-      <ReceiptLightboxModal
-        isOpen={lightboxOrder !== null}
-        onClose={() => setLightboxOrder(null)}
-        imageUrl={lightboxOrder?.payment_proof_url ?? ''}
-        orderId={lightboxOrder?.id}
-        buyerName={lightboxOrder?.buyer_name}
-        totalPrice={lightboxOrder?.total_price}
-      />
-    </section>
+    </div>
   );
 }
