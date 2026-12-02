@@ -8,12 +8,14 @@ import { JudgeTourBanner } from './components/JudgeTourBanner';
 import { MarketplaceView } from './components/MarketplaceView';
 import { MyOrdersView } from './components/MyOrdersView';
 import { Navbar } from './components/Navbar';
+import { ProUpgradeModal } from './components/ProUpgradeModal';
 import { ReceiptLightboxModal } from './components/ReceiptLightboxModal';
 import { ReviewModal } from './components/ReviewModal';
 import { SellerDashboardView } from './components/SellerDashboardView';
 import { ShareShopModal } from './components/ShareShopModal';
 import { StorefrontView } from './components/StorefrontView';
 import { ToastContainer } from './components/ToastContainer';
+import { getTranslation } from './data/i18n';
 import { useJomOrderState } from './hooks/useJomOrderState';
 import type { Order, Store } from './types/jomorder';
 
@@ -34,6 +36,12 @@ export default function App() {
     cartsByStore,
     cartNotesByStore,
     prepCheckedIds,
+    language,
+    setLanguage,
+    theme,
+    toggleTheme,
+    selectedCampus,
+    setSelectedCampus,
     toasts,
     dismissToast,
     addToast,
@@ -49,6 +57,8 @@ export default function App() {
     clearStoreCart,
     submitOrder,
     updateOrderStatus,
+    confirmBuyerReceipt,
+    completeSellerHandover,
     attachAiReport,
     autoVerifyAndConfirmOrder,
     batchVerifyAllPending,
@@ -58,6 +68,7 @@ export default function App() {
     submitReview,
     createStore,
     updateStore,
+    upgradeStoreToPro,
     toggleStoreOpen,
     addProduct,
     updateProduct,
@@ -71,6 +82,7 @@ export default function App() {
   const [createStoreModalOpen, setCreateStoreModalOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [proModalOpen, setProModalOpen] = useState(false);
   const [shareShopStore, setShareShopStore] = useState<Store | null>(null);
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
@@ -78,6 +90,8 @@ export default function App() {
 
   const [expressPinSignal, setExpressPinSignal] = useState(0);
   const [autoScanPendingSignal, setAutoScanPendingSignal] = useState(0);
+
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
   const handleOpenAuth = (mode: 'signin' | 'signup' = 'signin') => {
     setAuthInitialMode(mode);
@@ -97,7 +111,7 @@ export default function App() {
     setReceiptModalOrderId(order.id);
   };
 
-  // Interactive Judge 60-Second Guided Tour handlers
+  // Interactive 60-Second Guided Tour handlers
   const handleTourExpressCheckout = () => {
     startExpressCheckoutTour();
     setCartDrawerOpen(false);
@@ -127,15 +141,22 @@ export default function App() {
   const isSellerOrOwner = currentUser?.role === 'seller' || userStores.length > 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <Navbar
         activePage={activePage}
         currentUser={currentUser}
         activeOrderCount={activeOrderCount}
         hasOwnedStores={userStores.length > 0}
+        language={language}
+        theme={theme}
+        selectedCampus={selectedCampus}
+        onSelectLanguage={setLanguage}
+        onToggleTheme={toggleTheme}
+        onSelectCampus={setSelectedCampus}
         onNavigate={navigateTo}
         onOpenAuth={handleOpenAuth}
         onOpenCreateStore={handleOpenCreateStore}
+        onOpenProModal={() => setProModalOpen(true)}
         onSwitchDemoUser={switchDemoUser}
         onLogout={logout}
         onResetDemoData={resetDemoData}
@@ -152,6 +173,10 @@ export default function App() {
           <MarketplaceView
             stores={stores}
             products={products}
+            orders={orders}
+            language={language}
+            selectedCampus={selectedCampus}
+            onSelectCampus={setSelectedCampus}
             onVisitStore={visitStore}
             onOpenCreateStore={handleOpenCreateStore}
           />
@@ -161,9 +186,11 @@ export default function App() {
           <StorefrontView
             store={selectedStore}
             products={products}
+            orders={orders}
             reviews={reviews}
             cart={cartsByStore[selectedStore.id] ?? {}}
             cartNotes={cartNotesByStore[selectedStore.id] ?? {}}
+            language={language}
             onBack={() => navigateTo('marketplace')}
             onSetCartQty={(productId, qty) => setCartQty(selectedStore.id, productId, qty)}
             onOpenCartDrawer={() => setCartDrawerOpen(true)}
@@ -177,9 +204,11 @@ export default function App() {
             myOrders={myOrders}
             allOrders={orders}
             stores={stores}
+            language={language}
             onExploreMarketplace={() => navigateTo('marketplace')}
             onOpenReceipt={(order) => handleOpenReceipt(order, false)}
             onOpenReview={(order) => setReviewOrder(order)}
+            onConfirmBuyerReceipt={confirmBuyerReceipt}
           />
         )}
 
@@ -191,11 +220,13 @@ export default function App() {
             products={products}
             orders={orders}
             prepCheckedIds={prepCheckedIds}
+            language={language}
             expressPinSignal={expressPinSignal}
             autoScanPendingSignal={autoScanPendingSignal}
             onToggleStoreOpen={toggleStoreOpen}
             onUpdateStore={updateStore}
-            onUpdateOrderStatus={updateOrderStatus}
+            onUpdateOrderStatus={(id, status) => updateOrderStatus(id, status)}
+            onCompleteSellerHandover={completeSellerHandover}
             onBatchVerifyAllPending={batchVerifyAllPending}
             onBatchMarkAllReady={batchMarkAllReady}
             onOpenReceipt={handleOpenReceipt}
@@ -206,27 +237,28 @@ export default function App() {
             onDeleteProduct={deleteProduct}
             onOpenCreateStore={handleOpenCreateStore}
             onOpenShareShop={(store) => setShareShopStore(store)}
+            onOpenProModal={() => setProModalOpen(true)}
             onVisitStorefront={visitStore}
             onNotify={addToast}
           />
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white mb-14 md:mb-0">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mb-14 md:mb-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <p>
-            <span className="font-semibold text-slate-800">JomOrder Pro (v4.0)</span> · Malaysian
-            Campus &amp; Youth Creator Micro-Commerce
+            <span className="font-semibold text-slate-800 dark:text-white">JomOrder Pro (v4.0)</span>{' '}
+            · {t('footerTagline')}
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <span>Built for ILMUcode: Jom Bina · DuitNow QR &amp; WhatsApp Commerce</span>
+            <span>ILMUcode: Jom Bina · DuitNow QR &amp; Queue Self-Pickup</span>
             <button
               type="button"
               onClick={resetDemoData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              Reset Hackathon Demo State
+              <RotateCcw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              {t('resetDemo')}
             </button>
           </div>
         </div>
@@ -234,7 +266,7 @@ export default function App() {
 
       {/* Sticky Mobile Bottom Navigation Bar */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 grid grid-cols-3 gap-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 grid grid-cols-3 gap-1"
         aria-label="Mobile Bottom Navigation"
       >
         <button
@@ -242,25 +274,27 @@ export default function App() {
           onClick={() => navigateTo('marketplace')}
           className={`flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-bold ${
             activePage === 'marketplace' || activePage === 'storefront'
-              ? 'text-emerald-700 bg-emerald-50'
-              : 'text-slate-500'
+              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <Compass className="w-4 h-4 mb-0.5" aria-hidden="true" />
-          Explore Drops
+          {t('navExplore')}
         </button>
 
         <button
           type="button"
           onClick={() => navigateTo('my-orders')}
           className={`flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-bold relative ${
-            activePage === 'my-orders' ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
+            activePage === 'my-orders'
+              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <Ticket className="w-4 h-4 mb-0.5" aria-hidden="true" />
-          <span>My Pass</span>
+          <span>{t('navMyOrders')}</span>
           {activeOrderCount > 0 && (
-            <span className="absolute top-0.5 right-6 px-1.5 py-0.2 bg-emerald-600 text-white text-[10px] rounded-full leading-tight">
+            <span className="absolute top-0.5 right-6 px-1.5 py-0.2 bg-emerald-600 text-white text-[10px] rounded-full leading-tight tabular-nums">
               {activeOrderCount}
             </span>
           )}
@@ -276,7 +310,9 @@ export default function App() {
             }
           }}
           className={`flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-bold ${
-            activePage === 'seller-dashboard' ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
+            activePage === 'seller-dashboard'
+              ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           {isSellerOrOwner ? (
@@ -284,7 +320,7 @@ export default function App() {
           ) : (
             <PlusCircle className="w-4 h-4 mb-0.5" aria-hidden="true" />
           )}
-          {isSellerOrOwner ? 'Creator Studio' : 'Launch Drop'}
+          {isSellerOrOwner ? t('navSellerPos') : t('navLaunchShop')}
         </button>
       </nav>
 
@@ -314,8 +350,10 @@ export default function App() {
           isOpen={cartDrawerOpen}
           store={selectedStore}
           products={products}
+          orders={orders}
           cart={cartsByStore[selectedStore.id] ?? {}}
           cartNotes={cartNotesByStore[selectedStore.id] ?? {}}
+          language={language}
           onClose={() => setCartDrawerOpen(false)}
           onSetCartQty={(productId, qty) => setCartQty(selectedStore.id, productId, qty)}
           onSetCartNote={(productId, note) => setCartNote(selectedStore.id, productId, note)}
@@ -333,9 +371,11 @@ export default function App() {
           isOpen={checkoutModalOpen}
           store={selectedStore}
           products={products}
+          orders={orders}
           cart={cartsByStore[selectedStore.id] ?? {}}
           cartNotes={cartNotesByStore[selectedStore.id] ?? {}}
           currentUser={currentUser}
+          language={language}
           onClose={() => setCheckoutModalOpen(false)}
           onPlaceOrder={submitOrder}
           onViewOrders={() => navigateTo('my-orders')}
@@ -346,8 +386,18 @@ export default function App() {
       <ShareShopModal
         isOpen={shareShopStore !== null}
         store={shareShopStore}
+        products={products}
+        orders={orders}
         onClose={() => setShareShopStore(null)}
         onNotify={addToast}
+      />
+
+      <ProUpgradeModal
+        isOpen={proModalOpen}
+        activeStore={activeSellerStore ?? selectedStore}
+        onClose={() => setProModalOpen(false)}
+        onUpgradePlan={upgradeStoreToPro}
+        onOpenCreateStore={handleOpenCreateStore}
       />
 
       <ReviewModal

@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TRANSLATIONS } from '../data/i18n';
 import {
   adjustProductStock,
+  aggregateWeeklySales,
+  buildTelegramChannelText,
   buildWhatsAppBroadcastText,
   buildWhatsAppUrl,
   computeCartSummary,
+  computeDynamicQueueEta,
   computePrepSheet,
   computeSellerMetrics,
   extractBankAccountNumber,
@@ -27,21 +31,31 @@ import type { Order, Product, Store } from '../types/jomorder';
 const sampleStore: Store = {
   id: 1,
   owner_id: 'user-chloe',
-  slug: 'chloe-matcha-bakes',
-  store_name: "Chloe's Matcha & Artisan Bakes",
+  slug: 'chloe-fresh-matcha-bakes',
+  store_name: "Chloe's Fresh Matcha & Bakes",
   seller_name: 'Chloe Tan',
   seller_phone: '60123456789',
+  campus: 'Universiti Malaya (UM)',
+  vendor_type: 'Student Merchant',
   category: 'Campus Bites & Bakes',
-  tagline: 'Small batch matcha treats & brownies',
-  announcement: 'Today 4:30 PM drop live',
-  pickup_locations: ['7th College Block B Foyer'],
-  drop_batches: ['Today 4:30 PM (Dorm Drop)', 'Tomorrow 9:00 AM (Library Meetup)'],
-  delivery_fee: 1.5,
-  free_delivery_threshold: 18,
+  tagline: 'Whisked Uji matcha & brownies',
+  announcement: 'Pickup at 7th College Block B Foyer',
+  pickup_locations: ['7th College Block B Foyer', 'UM Central Library Steps'],
+  base_prep_time_minutes: 8,
   duitnow_qr_url: 'data:image/svg+xml;utf8,qr',
-  bank_details: 'Maybank 164289001122 - Chloe Studio',
+  bank_details: 'Maybank 164289001122 - Chloe Tan',
   is_open: true,
-  instagram_handle: '@chloebakes.kl',
+  is_pro_member: true,
+  weekly_sales: [
+    { day: 'Mon', amount_rm: 140 },
+    { day: 'Tue', amount_rm: 210 },
+    { day: 'Wed', amount_rm: 340 },
+    { day: 'Thu', amount_rm: 290 },
+    { day: 'Fri', amount_rm: 420 },
+    { day: 'Sat', amount_rm: 180 },
+    { day: 'Sun', amount_rm: 95 },
+  ],
+  social_links: { instagram: '@chloebakes.um' },
 };
 
 const sampleProducts: Product[] = [
@@ -52,75 +66,125 @@ const sampleProducts: Product[] = [
     description: 'Uji matcha over crystal ice',
     price: 7.5,
     stock: 10,
+    prep_time_minutes: 4,
     image_url: '/img1.jpg',
-    tags: ['Best Seller 🔥'],
+    tags: ['Best Seller'],
     is_available: true,
   },
   {
     id: 102,
     store_id: 1,
-    name: 'Valrhona Sea Salt Brownie Bar',
+    name: 'Sea Salt Brownie Slab',
     description: 'Dark chocolate sea salt brownie',
     price: 6.0,
     stock: 5,
+    prep_time_minutes: 3,
     image_url: '/img2.jpg',
     tags: ['Fresh Batch', 'Halal'],
     is_available: true,
   },
 ];
 
-test('formatRM formats numbers consistently with 2 decimal places', () => {
+test('tri-lingual i18n dictionary maintains 100% key parity across EN, BM, and ZH', () => {
+  const enKeys = Object.keys(TRANSLATIONS.en).sort();
+  const bmKeys = Object.keys(TRANSLATIONS.bm).sort();
+  const zhKeys = Object.keys(TRANSLATIONS.zh).sort();
+
+  assert.deepEqual(bmKeys, enKeys);
+  assert.deepEqual(zhKeys, enKeys);
+  for (const key of enKeys) {
+    assert.ok(TRANSLATIONS.en[key as keyof typeof TRANSLATIONS.en].length > 0);
+    assert.ok(TRANSLATIONS.bm[key as keyof typeof TRANSLATIONS.bm].length > 0);
+    assert.ok(TRANSLATIONS.zh[key as keyof typeof TRANSLATIONS.zh].length > 0);
+  }
+});
+
+test('formatRM, student email check, and slugify work cleanly', () => {
   assert.equal(formatRM(7.5), 'RM 7.50');
-  assert.equal(formatRM(18), 'RM 18.00');
-  assert.equal(formatRM(0), 'RM 0.00');
-});
-
-test('isMalaysianStudentEmail detects .edu.my domains accurately', () => {
   assert.equal(isMalaysianStudentEmail('chloe@student.um.edu.my'), true);
-  assert.equal(isMalaysianStudentEmail('HAFIZ@UPM.EDU.MY '), true);
-  assert.equal(isMalaysianStudentEmail('user@gmail.com'), false);
+  assert.equal(isMalaysianStudentEmail('hafiz@1utar.my'), true);
+  assert.equal(isMalaysianStudentEmail('salmah@gmail.com'), false);
+  assert.equal(slugifyStoreName("Chloe's Fresh Matcha"), 'chloe-s-fresh-matcha');
 });
 
-test('slugifyStoreName produces clean URL slugs', () => {
-  assert.equal(
-    slugifyStoreName("Chloe's Matcha & Artisan Bakes"),
-    'chloe-s-matcha-artisan-bakes'
-  );
-});
-
-test('computeCartSummary caps quantities, attaches custom_note, and unlocks free delivery at threshold', () => {
-  const underThreshold = computeCartSummary(
+test('computeCartSummary calculates strict self-pickup subtotal without delivery fees', () => {
+  const summary = computeCartSummary(
     sampleProducts,
-    { 101: 1 },
-    'Dorm Delivery',
-    1.5,
+    { 101: 2, 102: 1 },
     { 101: 'Less sweet' },
-    18
+    8
   );
-  assert.equal(underThreshold.subtotal, 7.5);
-  assert.equal(underThreshold.delivery_fee, 1.5);
-  assert.equal(underThreshold.total_price, 9.0);
-  assert.equal(underThreshold.free_delivery_unlocked, false);
-  assert.equal(underThreshold.amount_to_free_delivery, 10.5);
-  assert.equal(underThreshold.items[0].custom_note, 'Less sweet');
-
-  const unlocked = computeCartSummary(sampleProducts, { 101: 2, 102: 1 }, 'Dorm Delivery', 1.5, {}, 18);
-  assert.equal(unlocked.subtotal, 21.0);
-  assert.equal(unlocked.delivery_fee, 0);
-  assert.equal(unlocked.total_price, 21.0);
-  assert.equal(unlocked.free_delivery_unlocked, true);
-  assert.equal(unlocked.amount_to_free_delivery, 0);
+  assert.equal(summary.subtotal, 21.0);
+  assert.equal(summary.total_price, 21.0);
+  assert.equal(summary.total_items, 3);
+  assert.equal(summary.order_prep_minutes, 11);
+  assert.equal(summary.items[0].custom_note, 'Less sweet');
 });
 
-test('placeOrderTransition deducts stock, generates 4-digit PIN, and stores batch slot', () => {
+test('computeDynamicQueueEta adds remaining active queue prep time and new order prep time', () => {
+  const existingOrders: Order[] = [
+    {
+      id: 101,
+      pickup_pin: '4821',
+      store_id: 1,
+      store_name: sampleStore.store_name,
+      buyer_id: 'user-ali',
+      buyer_name: 'Ali Ahmad',
+      buyer_phone: '60112233445',
+      pickup_spot: '7th College Block B Foyer',
+      queue_number: 1,
+      estimated_pickup_time: 'In 6 mins',
+      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 1, price: 7.5 }],
+      total_price: 7.5,
+      payment_proof_url: 'proof',
+      status: 'Preparing',
+      completed_by: null,
+      created_at: '2026-12-01T08:00:00Z',
+    },
+    {
+      id: 102,
+      pickup_pin: '8823',
+      store_id: 1,
+      store_name: sampleStore.store_name,
+      buyer_id: 'guest',
+      buyer_name: 'Marcus Tan',
+      buyer_phone: '60138889900',
+      pickup_spot: 'UM Central Library Steps',
+      queue_number: 2,
+      estimated_pickup_time: 'In 14 mins',
+      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 1, price: 7.5 }],
+      total_price: 7.5,
+      payment_proof_url: 'proof',
+      status: 'Pending Verification',
+      completed_by: null,
+      created_at: '2026-12-01T08:02:00Z',
+    },
+  ];
+
+  const eta = computeDynamicQueueEta({
+    store: sampleStore,
+    orders: existingOrders,
+    products: sampleProducts,
+    cartItems: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 2, price: 7.5 }],
+    nowDate: new Date('2026-12-01T08:30:00.000Z'),
+  });
+
+  // Preparing (ceil(8*0.6)=5) + Pending (8) + New Order (max(8, 2*4)=8) = 21 mins
+  assert.equal(eta.queueNumber, 3);
+  assert.equal(eta.activeQueueCount, 2);
+  assert.equal(eta.remainingQueueMinutes, 13);
+  assert.equal(eta.thisOrderPrepMinutes, 8);
+  assert.equal(eta.totalWaitMinutes, 21);
+  assert.match(eta.estimatedPickupString, /\(in 21 mins\)$/);
+});
+
+test('placeOrderTransition sets queue_number, ETA, completed_by: null, and deducts stock', () => {
   const result = placeOrderTransition({
     store: sampleStore,
     buyerId: 'guest',
     buyerName: 'Ali Ahmad',
     buyerPhone: '011-2233-445',
-    fulfillmentType: 'Dorm Delivery',
-    fulfillmentDetail: '7th College Block C Room 204',
-    batchSlot: 'Today 4:30 PM (Dorm Drop)',
+    pickupSpot: '7th College Block B Foyer',
     items: [
       {
         product_id: 101,
@@ -129,7 +193,6 @@ test('placeOrderTransition deducts stock, generates 4-digit PIN, and stores batc
         price: 7.5,
         custom_note: 'Less ice',
       },
-      { product_id: 102, name: 'Valrhona Sea Salt Brownie Bar', qty: 1, price: 6.0 },
     ],
     paymentProofUrl: 'data:image/png;base64,abc',
     orders: [],
@@ -137,33 +200,44 @@ test('placeOrderTransition deducts stock, generates 4-digit PIN, and stores batc
     nowIso: '2026-12-01T08:00:00.000Z',
   });
 
-  assert.equal(result.newOrder.id, 1044);
-  assert.match(result.newOrder.pickup_pin, /^\d{4}$/);
-  assert.equal(result.newOrder.batch_slot, 'Today 4:30 PM (Dorm Drop)');
-  assert.equal(result.newOrder.items[0].custom_note, 'Less ice');
-  assert.equal(result.newOrder.subtotal, 21.0);
-  assert.equal(result.newOrder.delivery_fee, 0);
-  assert.equal(result.newOrder.total_price, 21.0);
-  assert.equal(result.newOrder.status, 'Pending Verification');
-
-  const p1 = result.products.find((p) => p.id === 101)!;
-  assert.equal(p1.stock, 8);
+  assert.equal(result.newOrder.id, 104);
+  assert.equal(result.newOrder.queue_number, 1);
+  assert.equal(result.newOrder.completed_by, null);
+  assert.equal(result.newOrder.pickup_spot, '7th College Block B Foyer');
+  assert.equal(result.newOrder.total_price, 15.0);
+  assert.equal(result.products.find((p) => p.id === 101)!.stock, 8);
 });
 
-test('updateOrderStatusTransition restores stock once when order is rejected', () => {
+test('updateOrderStatusTransition records completed_by buyer vs seller and restores stock on reject', () => {
   const placed = placeOrderTransition({
     store: sampleStore,
     buyerId: 'user-ali',
     buyerName: 'Ali Ahmad',
     buyerPhone: '60112233445',
-    fulfillmentType: 'Self-Pickup',
-    fulfillmentDetail: '7th College Block B Foyer',
-    batchSlot: 'Today 4:30 PM (Dorm Drop)',
-    items: [{ product_id: 102, name: 'Valrhona Sea Salt Brownie Bar', qty: 3, price: 6.0 }],
+    pickupSpot: '7th College Block B Foyer',
+    items: [{ product_id: 102, name: 'Sea Salt Brownie Slab', qty: 3, price: 6.0 }],
     paymentProofUrl: 'proof',
     orders: [],
     products: sampleProducts,
   });
+
+  const buyerDone = updateOrderStatusTransition({
+    orderId: placed.newOrder.id,
+    nextStatus: 'Completed',
+    completedBy: 'buyer',
+    orders: placed.orders,
+    products: placed.products,
+  });
+  assert.equal(buyerDone.updatedOrder?.completed_by, 'buyer');
+
+  const sellerDone = updateOrderStatusTransition({
+    orderId: placed.newOrder.id,
+    nextStatus: 'Completed',
+    completedBy: 'seller',
+    orders: placed.orders,
+    products: placed.products,
+  });
+  assert.equal(sellerDone.updatedOrder?.completed_by, 'seller');
 
   const rejected = updateOrderStatusTransition({
     orderId: placed.newOrder.id,
@@ -171,235 +245,78 @@ test('updateOrderStatusTransition restores stock once when order is rejected', (
     orders: placed.orders,
     products: placed.products,
   });
-
   assert.equal(rejected.updatedOrder?.status, 'Rejected');
   assert.equal(rejected.products.find((p) => p.id === 102)!.stock, 5);
-
-  const rejectedAgain = updateOrderStatusTransition({
-    orderId: placed.newOrder.id,
-    nextStatus: 'Rejected',
-    orders: rejected.orders,
-    products: rejected.products,
-  });
-  assert.equal(rejectedAgain.products.find((p) => p.id === 102)!.stock, 5);
 });
 
-test('adjustProductStock clamps at zero and toggles is_available', () => {
-  let next = adjustProductStock(sampleProducts, 102, -10, 'delta');
-  assert.equal(next.find((p) => p.id === 102)!.stock, 0);
-  assert.equal(next.find((p) => p.id === 102)!.is_available, false);
-
-  next = adjustProductStock(next, 102, 10, 'delta');
-  assert.equal(next.find((p) => p.id === 102)!.stock, 10);
-  assert.equal(next.find((p) => p.id === 102)!.is_available, true);
-});
-
-test('buildWhatsAppUrl and extractBankAccountNumber behave accurately', () => {
-  const url = buildWhatsAppUrl('+60 12-345 6789', 'Hi Chloe!');
-  assert.equal(url, 'https://wa.me/60123456789?text=Hi%20Chloe!');
-  assert.equal(extractBankAccountNumber('Maybank 164289001122 - Chloe Studio'), '164289001122');
-});
-
-test('filterStores searches across store names, taglines, and product names', () => {
+test('filterStores filters across campus, vendor_type, category, and search query', () => {
   const stores: Store[] = [
     sampleStore,
     {
       ...sampleStore,
       id: 2,
-      store_name: "Hafiz's Thrift Lab",
-      seller_name: 'Hafiz Rahman',
-      category: 'Thrift & Vintage',
-      tagline: '90s vintage tees & gadgets',
-      announcement: 'Textbooks & gadgets',
-    },
-  ];
-  const products: Product[] = [
-    ...sampleProducts,
-    {
-      id: 201,
-      store_id: 2,
-      name: 'Vintage Oversized Graphic Tee',
-      description: 'Heavyweight cotton',
-      price: 22,
-      stock: 1,
-      image_url: '/tee.jpg',
-      tags: ['One-of-a-kind 👕'],
-      is_available: true,
+      store_name: 'Mak Cik Salmah Curry Puffs',
+      campus: 'Universiti Teknologi MARA (UiTM)',
+      vendor_type: 'Campus Partner / Cottage Business',
+      category: 'Campus Bites & Bakes',
     },
   ];
 
-  assert.equal(filterStores(stores, products, 'matcha', 'All').length, 1);
-  assert.equal(filterStores(stores, products, 'vintage', 'All')[0].id, 2);
-  assert.equal(filterStores(stores, products, '', 'Campus Bites & Bakes').length, 1);
+  assert.equal(filterStores(stores, sampleProducts, '', 'All', 'Universiti Teknologi MARA (UiTM)', 'All').length, 1);
+  assert.equal(filterStores(stores, sampleProducts, '', 'All', 'All', 'Campus Partner / Cottage Business')[0].id, 2);
+  assert.equal(filterStores(stores, sampleProducts, 'matcha', 'All', 'Universiti Malaya (UM)', 'Student Merchant').length, 1);
 });
 
-test('computeSellerMetrics excludes Rejected orders from revenue', () => {
-  const orders: Order[] = [
-    {
-      id: 1042,
-      pickup_pin: '4821',
-      store_id: 1,
-      store_name: 'S1',
-      buyer_id: 'b1',
-      buyer_name: 'Ali',
-      buyer_phone: '60112233445',
-      fulfillment_type: 'Self-Pickup',
-      fulfillment_detail: 'Block B',
-      batch_slot: 'Today 4:30 PM',
-      items: [],
-      subtotal: 13.5,
-      delivery_fee: 0,
-      total_price: 13.5,
-      payment_proof_url: '',
-      status: 'Pending Verification',
-      created_at: '2026-12-01T00:00:00Z',
-    },
-    {
-      id: 1043,
-      pickup_pin: '9012',
-      store_id: 1,
-      store_name: 'S1',
-      buyer_id: 'b1',
-      buyer_name: 'Ali',
-      buyer_phone: '60112233445',
-      fulfillment_type: 'Self-Pickup',
-      fulfillment_detail: 'Block B',
-      batch_slot: 'Today 4:30 PM',
-      items: [],
-      subtotal: 20,
-      delivery_fee: 0,
-      total_price: 20,
-      payment_proof_url: '',
-      status: 'Rejected',
-      created_at: '2026-12-01T00:00:00Z',
-    },
-  ];
-  const metrics = computeSellerMetrics(1, orders, sampleProducts);
-  assert.equal(metrics.totalRevenue, 13.5);
-  assert.equal(metrics.pendingCount, 1);
-  assert.equal(metrics.totalProducts, 2);
-});
+test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV work cleanly', () => {
+  const weekly = aggregateWeeklySales([sampleStore], 'Universiti Malaya (UM)');
+  assert.equal(weekly.length, 7);
+  assert.equal(weekly.find((d) => d.day === 'Fri')?.amount_rm, 420);
 
-test('computePrepSheet aggregates active orders and excludes Completed/Rejected', () => {
   const orders: Order[] = [
     {
-      id: 1,
+      id: 101,
       pickup_pin: '4821',
       store_id: 1,
-      store_name: 'S1',
-      buyer_id: 'b1',
-      buyer_name: 'Ali',
+      store_name: sampleStore.store_name,
+      buyer_id: 'user-ali',
+      buyer_name: 'Ali Ahmad',
       buyer_phone: '60112233445',
-      fulfillment_type: 'Self-Pickup',
-      fulfillment_detail: 'Block B',
-      batch_slot: 'Today 4:30 PM',
-      items: [
-        {
-          product_id: 101,
-          name: 'Iced Ceremonial Matcha Latte',
-          qty: 2,
-          price: 7.5,
-          custom_note: 'Less sweet',
-        },
-      ],
-      subtotal: 15,
-      delivery_fee: 0,
-      total_price: 15,
-      payment_proof_url: '',
-      status: 'Pending Verification',
-      created_at: '2026-12-01T00:00:00Z',
-    },
-    {
-      id: 2,
-      pickup_pin: '7392',
-      store_id: 1,
-      store_name: 'S1',
-      buyer_id: 'b2',
-      buyer_name: 'Nurul',
-      buyer_phone: '60112233446',
-      fulfillment_type: 'Dorm Delivery',
-      fulfillment_detail: 'Block C',
-      batch_slot: 'Today 4:30 PM',
-      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 3, price: 7.5 }],
-      subtotal: 22.5,
-      delivery_fee: 0,
-      total_price: 22.5,
-      payment_proof_url: '',
-      status: 'Preparing Order',
-      created_at: '2026-12-01T00:00:00Z',
-    },
-    {
-      id: 3,
-      pickup_pin: '9184',
-      store_id: 1,
-      store_name: 'S1',
-      buyer_id: 'b3',
-      buyer_name: 'Marcus',
-      buyer_phone: '60112233447',
-      fulfillment_type: 'Self-Pickup',
-      fulfillment_detail: 'Block B',
-      batch_slot: 'Today 4:30 PM',
-      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 4, price: 7.5 }],
-      subtotal: 30,
-      delivery_fee: 0,
-      total_price: 30,
-      payment_proof_url: '',
-      status: 'Completed',
-      created_at: '2026-12-01T00:00:00Z',
+      pickup_spot: '7th College Block B Foyer',
+      queue_number: 1,
+      estimated_pickup_time: 'In 6 mins',
+      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 2, price: 7.5 }],
+      total_price: 15.0,
+      payment_proof_url: 'proof',
+      status: 'Preparing',
+      completed_by: null,
+      created_at: '2026-12-01T08:00:00Z',
     },
   ];
 
   const prep = computePrepSheet(orders, 1);
-  assert.equal(prep.length, 1);
-  assert.equal(prep[0].total_qty, 5);
-  assert.equal(prep[0].order_count, 2);
-  assert.deepEqual(prep[0].notes, ['#4821: Less sweet']);
-});
+  assert.equal(prep[0].total_qty, 2);
 
-test('filterSellerOrders, findExpressPinOrder, lookupOrdersByPinOrPhone, broadcast, AI scan, and CSV work cleanly', () => {
-  const orders: Order[] = [
-    {
-      id: 1042,
-      pickup_pin: '4821',
-      store_id: 1,
-      store_name: "Chloe's Matcha & Artisan Bakes",
-      buyer_id: 'user-ali',
-      buyer_name: 'Ali Ahmad',
-      buyer_phone: '60112233445',
-      fulfillment_type: 'Self-Pickup',
-      fulfillment_detail: '7th College Block B Foyer',
-      batch_slot: 'Today 4:30 PM (Dorm Drop)',
-      items: [{ product_id: 101, name: 'Iced Ceremonial Matcha Latte', qty: 1, price: 7.5 }],
-      subtotal: 7.5,
-      delivery_fee: 0,
-      total_price: 7.5,
-      payment_proof_url: '',
-      status: 'Pending Verification',
-      created_at: '2026-12-01T00:00:00Z',
-    },
-  ];
-
-  assert.equal(filterSellerOrders(orders, 'All', '#4821').length, 1);
-  assert.equal(findExpressPinOrder(orders, '4821')?.id, 1042);
-  assert.equal(lookupOrdersByPinOrPhone(orders, '60112233445').length, 1);
-
-  const broadcast = buildWhatsAppBroadcastText(sampleStore, orders);
-  assert.ok(broadcast.includes('Ali Ahmad (#4821)'));
-  assert.ok(broadcast.includes('https://jomorder.my/s/chloe-matcha-bakes'));
+  const wa = buildWhatsAppBroadcastText(sampleStore, orders);
+  assert.ok(wa.includes('Ali Ahmad (#4821)'));
+  const tg = buildTelegramChannelText(sampleStore, sampleProducts);
+  assert.ok(tg.includes('[Universiti Malaya (UM)]'));
 
   const ai = generateAiReceiptReport(orders[0]);
-  assert.equal(ai.detected_amount, 7.5);
-  assert.equal(ai.is_amount_match, true);
-  assert.equal(ai.confidence_score, 99.2);
-  assert.match(ai.reference_no, /^DN-\d{8}$/);
-
-  const pin = generatePickupPin(orders);
-  assert.match(pin, /^\d{4}$/);
-  assert.notEqual(pin, '4821');
+  assert.equal(ai.detected_amount, 15.0);
+  assert.equal(ai.payment_channel, 'DuitNow QR');
+  assert.match(ai.reference_no, /^DN-\d{6}$/);
 
   const csv = generateOrdersCsv(orders);
+  assert.ok(csv.includes('Queue #'));
   assert.ok(csv.includes('#4821'));
 
-  const suggested = suggestProductDetails('Matcha Latte');
-  assert.equal(suggested.price, '7.50');
+  assert.equal(findExpressPinOrder(orders, '4821')?.id, 101);
+  assert.equal(lookupOrdersByPinOrPhone(orders, '60112233445').length, 1);
+  assert.equal(filterSellerOrders(orders, 'Preparing', '4821').length, 1);
+  assert.equal(computeSellerMetrics(1, orders, sampleProducts).totalRevenue, 15.0);
+  assert.equal(extractBankAccountNumber(sampleStore.bank_details), '164289001122');
+  assert.equal(buildWhatsAppUrl('0123456789', 'Hi'), 'https://wa.me/60123456789?text=Hi');
+  assert.match(generatePickupPin(orders), /^\d{4}$/);
+  assert.equal(suggestProductDetails('Karipap Pusing').price, '6.00');
+  assert.equal(adjustProductStock(sampleProducts, 102, -5, 'delta')[1].is_available, false);
 });

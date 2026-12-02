@@ -22,13 +22,13 @@ export function JudgeTourBanner({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-300">
             <Award className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
-            <span>ILMUcode: Jom Bina — Judge&apos;s 60-Second Guided Tour</span>
+            <span>ILMUcode: Jom Bina — 60-Second Guided Demo</span>
           </div>
           <button
             type="button"
             onClick={() => setDismissed(true)}
             className="lg:hidden p-1 rounded-md text-emerald-200 hover:text-white hover:bg-emerald-800/60"
-            aria-label="Collapse Judge Guided Tour banner"
+            aria-label="Collapse Guided Tour banner"
           >
             <X className="w-4 h-4" />
           </button>
@@ -38,35 +38,35 @@ export function JudgeTourBanner({
           <button
             type="button"
             onClick={onTestExpressCheckout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl border border-emerald-400/40 transition-all active:scale-95 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl border border-emerald-400/40 transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <QrCode className="w-3.5 h-3.5 text-amber-200" aria-hidden="true" />
-            1. Test 15-Sec Express Checkout
+            1. Self-Pickup Queue Checkout
           </button>
 
           <button
             type="button"
             onClick={onTestCreatorAiScanner}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-emerald-100 rounded-xl border border-emerald-500/40 transition-all active:scale-95 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-emerald-100 rounded-xl border border-emerald-500/40 transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-            2. Test Creator AI Receipt Scanner
+            2. AI Receipt OCR (#102)
           </button>
 
           <button
             type="button"
             onClick={onTestRapidPinKeypad}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-            3. Test Rapid PIN Collection Keypad
+            3. POS PIN Keypad (#4821)
           </button>
 
           <button
             type="button"
             onClick={() => setDismissed(true)}
             className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-emerald-800/70 transition-colors ml-1"
-            aria-label="Close Judge Guided Tour banner"
+            aria-label="Close Guided Tour banner"
             title="Dismiss tour banner"
           >
             <X className="w-4 h-4" />

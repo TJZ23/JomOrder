@@ -2,13 +2,15 @@ import type {
   AIReceiptScanResult,
   CartMap,
   CartNotesMap,
-  FulfillmentType,
+  CompletedBy,
+  DailySalePoint,
   Order,
   OrderItem,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  VendorType,
 } from '../types/jomorder';
 
 export function formatRM(amount: number): string {
@@ -18,7 +20,11 @@ export function formatRM(amount: number): string {
 
 export function isMalaysianStudentEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
-  return normalized.length > 7 && normalized.endsWith('.edu.my');
+  return (
+    normalized.endsWith('.edu.my') ||
+    normalized.endsWith('@1utar.my') ||
+    normalized.endsWith('.um.edu.my')
+  );
 }
 
 export function slugifyStoreName(name: string): string {
@@ -47,12 +53,12 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
 
 export function buildSellerOrderWhatsAppMessage(order: Order): string {
   const itemSummary = order.items.map((item) => `${item.qty}x ${item.name}`).join(', ');
-  return `Hey ${order.buyer_name}! This is ${order.store_name} on JomOrder Pro. Order #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}) is now "${order.status}".`;
+  return `Hi ${order.buyer_name}! This is ${order.store_name} on JomOrder Pro. Order #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot} is now "${order.status}".`;
 }
 
 export function buildBuyerOrderWhatsAppMessage(order: Order): string {
   const itemSummary = order.items.map((item) => `${item.qty}x ${item.name}`).join(', ');
-  return `Hi ${order.store_name}! Following up on my JomOrder #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}). Thank you!`;
+  return `Hi ${order.store_name}! Following up on my self-pickup Order #${order.id} (PIN #${order.pickup_pin} · ${itemSummary} · ${formatRM(order.total_price)}) at ${order.pickup_spot}. Thank you!`;
 }
 
 export function extractBankAccountNumber(bankDetails: string): string {
@@ -72,25 +78,21 @@ export function generatePickupPin(existingOrders: Order[]): string {
 export interface CartSummary {
   items: OrderItem[];
   subtotal: number;
-  delivery_fee: number;
   total_price: number;
   total_items: number;
-  free_delivery_unlocked: boolean;
-  amount_to_free_delivery: number;
-  free_delivery_progress_pct: number;
+  order_prep_minutes: number;
 }
 
 export function computeCartSummary(
   storeProducts: Product[],
   cart: CartMap,
-  fulfillmentType: FulfillmentType,
-  storeDeliveryFee: number,
   cartNotes: CartNotesMap = {},
-  freeDeliveryThreshold = 0
+  basePrepTimeMinutes = 8
 ): CartSummary {
   const items: OrderItem[] = [];
   let subtotal = 0;
   let total_items = 0;
+  let itemPrepSum = 0;
 
   for (const product of storeProducts) {
     const rawQty = cart[product.id] ?? 0;
@@ -106,34 +108,88 @@ export function computeCartSummary(
       });
       subtotal += product.price * qty;
       total_items += qty;
+      itemPrepSum += (product.prep_time_minutes || 2) * qty;
     }
   }
 
   const roundedSubtotal = Math.round(subtotal * 100) / 100;
-  const hasThreshold = freeDeliveryThreshold > 0;
-  const free_delivery_unlocked = hasThreshold && roundedSubtotal >= freeDeliveryThreshold;
-  const amount_to_free_delivery = hasThreshold
-    ? Math.max(0, Math.round((freeDeliveryThreshold - roundedSubtotal) * 100) / 100)
-    : 0;
-  const free_delivery_progress_pct = hasThreshold
-    ? Math.min(100, Math.round((roundedSubtotal / freeDeliveryThreshold) * 100))
-    : 0;
-
-  const delivery_fee =
-    fulfillmentType === 'Dorm Delivery' && !free_delivery_unlocked
-      ? Math.round(storeDeliveryFee * 100) / 100
-      : 0;
-  const total_price = Math.round((roundedSubtotal + delivery_fee) * 100) / 100;
+  const order_prep_minutes =
+    items.length > 0 ? Math.max(basePrepTimeMinutes, itemPrepSum) : basePrepTimeMinutes;
 
   return {
     items,
     subtotal: roundedSubtotal,
-    delivery_fee,
-    total_price,
+    total_price: roundedSubtotal,
     total_items,
-    free_delivery_unlocked,
-    amount_to_free_delivery,
-    free_delivery_progress_pct,
+    order_prep_minutes,
+  };
+}
+
+export interface QueueEtaResult {
+  queueNumber: number;
+  activeQueueCount: number;
+  remainingQueueMinutes: number;
+  thisOrderPrepMinutes: number;
+  totalWaitMinutes: number;
+  readyAtFormatted: string;
+  estimatedPickupString: string;
+}
+
+export function computeDynamicQueueEta(params: {
+  store: Store;
+  orders: Order[];
+  products: Product[];
+  cartItems: OrderItem[];
+  nowDate?: Date;
+}): QueueEtaResult {
+  const { store, orders, products, cartItems, nowDate = new Date() } = params;
+  const productMap = new Map(products.map((p) => [p.id, p]));
+
+  const activeQueueOrders = orders.filter(
+    (o) =>
+      o.store_id === store.id &&
+      (o.status === 'Pending Verification' || o.status === 'Preparing')
+  );
+
+  // Sum remaining prep minutes for unfinished orders currently in queue
+  const remainingQueueMinutes = activeQueueOrders.reduce((sum, order) => {
+    const orderPrep = order.items.reduce((itemSum, item) => {
+      const prod = productMap.get(item.product_id);
+      return itemSum + (prod?.prep_time_minutes ?? 3) * item.qty;
+    }, 0);
+    const effective = Math.max(store.base_prep_time_minutes, orderPrep);
+    // Preparing orders are roughly halfway done; pending verification has full base prep
+    return sum + (order.status === 'Preparing' ? Math.ceil(effective * 0.6) : effective);
+  }, 0);
+
+  const thisOrderPrepRaw = cartItems.reduce((sum, item) => {
+    const prod = productMap.get(item.product_id);
+    return sum + (prod?.prep_time_minutes ?? 3) * item.qty;
+  }, 0);
+
+  const thisOrderPrepMinutes =
+    cartItems.length > 0
+      ? Math.max(store.base_prep_time_minutes, thisOrderPrepRaw)
+      : store.base_prep_time_minutes;
+
+  const totalWaitMinutes = remainingQueueMinutes + thisOrderPrepMinutes;
+  const readyDate = new Date(nowDate.getTime() + totalWaitMinutes * 60_000);
+  const readyAtFormatted = readyDate.toLocaleTimeString('en-MY', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  const queueNumber = activeQueueOrders.length + 1;
+
+  return {
+    queueNumber,
+    activeQueueCount: activeQueueOrders.length,
+    remainingQueueMinutes,
+    thisOrderPrepMinutes,
+    totalWaitMinutes,
+    readyAtFormatted,
+    estimatedPickupString: `${readyAtFormatted} (in ${totalWaitMinutes} mins)`,
   };
 }
 
@@ -142,9 +198,7 @@ export interface PlaceOrderInput {
   buyerId: string;
   buyerName: string;
   buyerPhone: string;
-  fulfillmentType: FulfillmentType;
-  fulfillmentDetail: string;
-  batchSlot: string;
+  pickupSpot: string;
   items: OrderItem[];
   paymentProofUrl: string;
   orders: Order[];
@@ -165,9 +219,7 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     buyerId,
     buyerName,
     buyerPhone,
-    fulfillmentType,
-    fulfillmentDetail,
-    batchSlot,
+    pickupSpot,
     items,
     paymentProofUrl,
     orders,
@@ -177,7 +229,7 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
   } = input;
 
   if (items.length === 0) {
-    throw new Error('Cannot place an order with an empty bag.');
+    throw new Error('Cannot place an order with an empty pickup bag.');
   }
 
   const productMap = new Map<number, Product>(products.map((p) => [p.id, p]));
@@ -192,17 +244,17 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     }
   }
 
-  const subtotal = Math.round(items.reduce((sum, i) => sum + i.price * i.qty, 0) * 100) / 100;
-  const freeUnlocked =
-    store.free_delivery_threshold > 0 && subtotal >= store.free_delivery_threshold;
-  const delivery_fee =
-    fulfillmentType === 'Dorm Delivery' && !freeUnlocked
-      ? Math.round(store.delivery_fee * 100) / 100
-      : 0;
-  const total_price = Math.round((subtotal + delivery_fee) * 100) / 100;
-
-  const nextId = orders.reduce((maxId, o) => Math.max(maxId, o.id), 1043) + 1;
+  const total_price = Math.round(items.reduce((sum, i) => sum + i.price * i.qty, 0) * 100) / 100;
+  const nextId = orders.reduce((maxId, o) => Math.max(maxId, o.id), 103) + 1;
   const pickup_pin = pickupPinOverride ?? generatePickupPin(orders);
+
+  const eta = computeDynamicQueueEta({
+    store,
+    orders,
+    products,
+    cartItems: items,
+    nowDate: nowIso ? new Date(nowIso) : new Date(),
+  });
 
   const newOrder: Order = {
     id: nextId,
@@ -212,15 +264,14 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     buyer_id: buyerId,
     buyer_name: buyerName.trim(),
     buyer_phone: normalizeMalaysianPhone(buyerPhone),
-    fulfillment_type: fulfillmentType,
-    fulfillment_detail: fulfillmentDetail.trim(),
-    batch_slot: batchSlot.trim() || store.drop_batches[0] || 'Flexible Meetup',
+    pickup_spot: pickupSpot.trim() || store.pickup_locations[0] || 'Campus Pickup Booth',
+    queue_number: eta.queueNumber,
+    estimated_pickup_time: eta.estimatedPickupString,
     items: items.map((i) => ({ ...i })),
-    subtotal,
-    delivery_fee,
     total_price,
     payment_proof_url: paymentProofUrl,
     status: 'Pending Verification',
+    completed_by: null,
     created_at: nowIso ?? new Date().toISOString(),
   };
 
@@ -247,10 +298,11 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
 export function updateOrderStatusTransition(params: {
   orderId: number;
   nextStatus: OrderStatus;
+  completedBy?: CompletedBy;
   orders: Order[];
   products: Product[];
 }): { orders: Order[]; products: Product[]; updatedOrder: Order | null } {
-  const { orderId, nextStatus, orders, products } = params;
+  const { orderId, nextStatus, completedBy, orders, products } = params;
   const targetOrder = orders.find((o) => o.id === orderId);
   if (!targetOrder) {
     return { orders, products, updatedOrder: null };
@@ -278,7 +330,22 @@ export function updateOrderStatusTransition(params: {
     });
   }
 
-  const updatedOrder: Order = { ...targetOrder, status: nextStatus };
+  const nextCompletedBy: CompletedBy =
+    nextStatus === 'Completed'
+      ? completedBy ?? targetOrder.completed_by ?? 'seller'
+      : null;
+
+  const updatedOrder: Order = {
+    ...targetOrder,
+    status: nextStatus,
+    completed_by: nextCompletedBy,
+    estimated_pickup_time:
+      nextStatus === 'Ready for Pickup'
+        ? 'Ready Now'
+        : nextStatus === 'Completed'
+          ? 'Collected'
+          : targetOrder.estimated_pickup_time,
+  };
   const updatedOrders = orders.map((o) => (o.id === orderId ? updatedOrder : o));
 
   return {
@@ -297,7 +364,9 @@ export function adjustProductStock(
   return products.map((product) => {
     if (product.id !== productId) return product;
     const nextStock =
-      mode === 'set' ? Math.max(0, Math.floor(value)) : Math.max(0, product.stock + Math.floor(value));
+      mode === 'set'
+        ? Math.max(0, Math.floor(value))
+        : Math.max(0, product.stock + Math.floor(value));
     return {
       ...product,
       stock: nextStock,
@@ -310,11 +379,19 @@ export function filterStores(
   stores: Store[],
   products: Product[],
   query: string,
-  category: StoreCategory | 'All'
+  category: StoreCategory | 'All',
+  campus: string | 'All' = 'All',
+  vendorType: VendorType | 'All' = 'All'
 ): Store[] {
   const trimmed = query.trim().toLowerCase();
 
   return stores.filter((store) => {
+    if (campus !== 'All' && store.campus !== campus) {
+      return false;
+    }
+    if (vendorType !== 'All' && store.vendor_type !== vendorType) {
+      return false;
+    }
     if (category !== 'All' && store.category !== category) {
       return false;
     }
@@ -326,6 +403,7 @@ export function filterStores(
     const storeMatches =
       store.store_name.toLowerCase().includes(trimmed) ||
       store.seller_name.toLowerCase().includes(trimmed) ||
+      store.campus.toLowerCase().includes(trimmed) ||
       store.tagline.toLowerCase().includes(trimmed) ||
       store.announcement.toLowerCase().includes(trimmed) ||
       store.category.toLowerCase().includes(trimmed);
@@ -381,6 +459,25 @@ export function computeSellerMetrics(storeId: number, orders: Order[], products:
   };
 }
 
+export function aggregateWeeklySales(stores: Store[], campusFilter: string | 'All' = 'All'): DailySalePoint[] {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const totals = new Map<string, number>(days.map((d) => [d, 0]));
+
+  const relevantStores =
+    campusFilter === 'All' ? stores : stores.filter((s) => s.campus === campusFilter);
+
+  for (const store of relevantStores) {
+    for (const point of store.weekly_sales ?? []) {
+      totals.set(point.day, (totals.get(point.day) ?? 0) + point.amount_rm);
+    }
+  }
+
+  return days.map((day) => ({
+    day,
+    amount_rm: totals.get(day) ?? 0,
+  }));
+}
+
 export interface PrepItemAggregation {
   product_id: number;
   name: string;
@@ -394,7 +491,7 @@ export function computePrepSheet(orders: Order[], storeId: number): PrepItemAggr
     (o) =>
       o.store_id === storeId &&
       (o.status === 'Pending Verification' ||
-        o.status === 'Preparing Order' ||
+        o.status === 'Preparing' ||
         o.status === 'Ready for Pickup')
   );
 
@@ -437,10 +534,10 @@ export function computePrepSheet(orders: Order[], storeId: number): PrepItemAggr
 
 export function buildWhatsAppBroadcastText(store: Store, storeOrders: Order[]): string {
   const activeOrders = storeOrders.filter((o) => o.status !== 'Rejected');
-  const batchHeader = activeOrders[0]?.batch_slot || store.drop_batches[0] || 'Today Drop';
+  const shareUrl = `https://jomorder.pro/s/${store.slug}`;
 
   if (activeOrders.length === 0) {
-    return `🔥 *${store.store_name} - Drop List (${batchHeader})* 🔥\nNo active orders yet.\n---\n⚡ Grab yours before sold out: https://jomorder.my/s/${store.slug}`;
+    return `🔥 *${store.store_name} (${store.campus})* 🔥\nSelf-Pickup Open Now! Zero delivery markup.\n📍 Pickup Spots: ${store.pickup_locations.join(', ')}\n⚡ Order here: ${shareUrl}`;
   }
 
   const lines = activeOrders.map((order, idx) => {
@@ -449,34 +546,49 @@ export function buildWhatsAppBroadcastText(store: Store, storeOrders: Order[]): 
       .join(', ');
     const statusBadge =
       order.status === 'Pending Verification'
-        ? '[⏳ VERIFYING]'
+        ? '[VERIFYING]'
         : order.status === 'Ready for Pickup'
-          ? '[🎉 READY]'
+          ? '[READY AT PICKUP]'
           : order.status === 'Completed'
-            ? '[🤝 COLLECTED]'
-            : '[✅ PAID]';
-    const loc =
-      order.fulfillment_type === 'Dorm Delivery'
-        ? `Dorm Delivery (${order.fulfillment_detail})`
-        : order.fulfillment_detail;
-    return `${idx + 1}. ${order.buyer_name} (#${order.pickup_pin}) - ${itemsText} ${statusBadge} - ${loc}`;
+            ? '[COLLECTED]'
+            : `[QUEUE #${order.queue_number}]`;
+    return `${idx + 1}. ${order.buyer_name} (#${order.pickup_pin}) - ${itemsText} ${statusBadge} - ${order.pickup_spot}`;
   });
 
   return [
-    `🔥 *${store.store_name} - Drop List (${batchHeader})* 🔥`,
+    `🔥 *${store.store_name} — Live Self-Pickup Queue* 🔥`,
     ...lines,
     '---',
-    `⚡ Order on JomOrder Pro: https://jomorder.my/s/${store.slug}`,
+    `⚡ Skip WhatsApp DMs & order via DuitNow QR: ${shareUrl}`,
+  ].join('\n');
+}
+
+export function buildTelegramChannelText(store: Store, storeProducts: Product[]): string {
+  const shareUrl = `https://jomorder.pro/s/${store.slug}`;
+  const productLines = storeProducts
+    .filter((p) => p.stock > 0)
+    .slice(0, 4)
+    .map((p) => `• ${p.name} — ${formatRM(p.price)} (${p.stock} left)`);
+
+  return [
+    `📢 [${store.campus}] ${store.store_name}`,
+    `${store.tagline}`,
+    ``,
+    ...productLines,
+    ``,
+    `📍 Self-Pickup: ${store.pickup_locations.join(' / ')}`,
+    `⏱ Est. Prep: ~${store.base_prep_time_minutes} mins`,
+    `👉 Order & get 4-digit PIN: ${shareUrl}`,
   ].join('\n');
 }
 
 export function generateAiReceiptReport(order: Order): AIReceiptScanResult {
-  const randomDigits = String(Math.floor(10000000 + Math.random() * 89999999));
+  const randomDigits = String(Math.floor(100000 + Math.random() * 899999));
   return {
     detected_amount: order.total_price,
     is_amount_match: true,
     reference_no: `DN-${randomDigits}`,
-    payment_channel: 'DuitNow QR / MAE / TNG',
+    payment_channel: 'DuitNow QR',
     confidence_score: 99.2,
   };
 }
@@ -493,17 +605,16 @@ export function generateOrdersCsv(orders: Order[]): string {
   const headers = [
     'Order ID',
     'Pickup PIN',
-    'Date',
+    'Queue #',
+    'Estimated Pickup',
     'Buyer Name',
     'Buyer Phone',
-    'Fulfillment',
-    'Batch Slot',
-    'Location / Address',
+    'Pickup Spot',
     'Items',
-    'Subtotal (RM)',
-    'Delivery Fee (RM)',
     'Total (RM)',
     'Status',
+    'Completed By',
+    'Created At',
   ];
 
   const rows = orders.map((order) => {
@@ -513,17 +624,16 @@ export function generateOrdersCsv(orders: Order[]): string {
     return [
       order.id,
       `#${order.pickup_pin}`,
-      order.created_at,
+      order.queue_number,
+      order.estimated_pickup_time,
       order.buyer_name,
       order.buyer_phone,
-      order.fulfillment_type,
-      order.batch_slot,
-      order.fulfillment_detail,
+      order.pickup_spot,
       itemsSummary,
-      order.subtotal.toFixed(2),
-      order.delivery_fee.toFixed(2),
       order.total_price.toFixed(2),
       order.status,
+      order.completed_by ?? '-',
+      order.created_at,
     ]
       .map(escapeCsvCell)
       .join(',');
@@ -553,64 +663,63 @@ export function lookupOrdersByPinOrPhone(allOrders: Order[], query: string): Ord
 export function suggestProductDetails(productName: string): {
   description: string;
   price: string;
+  prepTime: string;
   tags: string[];
 } {
   const lower = productName.toLowerCase();
 
-  if (lower.includes('matcha') || lower.includes('latte') || lower.includes('teh') || lower.includes('iced')) {
+  if (lower.includes('matcha') || lower.includes('latte') || lower.includes('iced')) {
     return {
       description:
-        'Uji ceremonial grade matcha whisked to order with creamy oat or fresh milk over crystal ice.',
+        'First-harvest Uji matcha whisked to order with creamy oat or fresh milk over crystal ice.',
       price: '7.50',
-      tags: ['Best Seller 🔥', 'Iced Cold'],
+      prepTime: '4',
+      tags: ['Best Seller', 'Iced'],
+    };
+  }
+  if (lower.includes('karipap') || lower.includes('puff') || lower.includes('curry')) {
+    return {
+      description:
+        'Crispy golden spiral karipap pusing stuffed with spiced potato & tender chicken.',
+      price: '6.00',
+      prepTime: '4',
+      tags: ['Hot Batch', 'Halal'],
     };
   }
   if (lower.includes('brownie') || lower.includes('chocolate') || lower.includes('cookie')) {
     return {
       description:
-        'Fudgy 70% dark chocolate bake topped with flaky sea salt crystals. Small campus batch.',
+        'Fudgy 70% dark chocolate bake topped with Maldon sea salt crystals.',
       price: '6.00',
+      prepTime: '3',
       tags: ['Fresh Batch', 'Halal'],
     };
   }
-  if (lower.includes('pastry') || lower.includes('cheesecake') || lower.includes('croissant') || lower.includes('box')) {
+  if (lower.includes('tee') || lower.includes('shirt') || lower.includes('vintage')) {
     return {
       description:
-        'Flaky artisan campus pastry box baked golden every morning with pandan & cream butter.',
-      price: '12.00',
-      tags: ['Limited Drop ⚡', 'Halal'],
-    };
-  }
-  if (lower.includes('tee') || lower.includes('shirt') || lower.includes('jacket') || lower.includes('vintage')) {
-    return {
-      description:
-        'Curated 90s heavyweight cotton piece in crisp thrift condition. Freshly washed and steamed.',
+        'Curated 90s heavyweight cotton piece in crisp thrift condition. Freshly laundered & steamed.',
       price: '22.00',
-      tags: ['One-of-a-kind 👕'],
+      prepTime: '2',
+      tags: ['1-of-1 Thrift'],
     };
   }
-  if (lower.includes('notes') || lower.includes('calculus') || lower.includes('book') || lower.includes('exam')) {
+  if (lower.includes('notes') || lower.includes('calculus') || lower.includes('exam')) {
     return {
       description:
-        'Clean semester pass-down bundle with worked past-year exam tutorials and neat sticky tabs.',
+        'Clean semester pass-down bundle with worked past-year exam tutorials and sticky tabs.',
       price: '15.00',
-      tags: ['Exam Ready 📚'],
-    };
-  }
-  if (lower.includes('mouse') || lower.includes('lamp') || lower.includes('tech') || lower.includes('usb')) {
-    return {
-      description:
-        'Tested dorm study accessory in like-new working condition. Ready for instant campus meetup.',
-      price: '28.00',
-      tags: ['Like-New 🔋'],
+      prepTime: '2',
+      tags: ['Exam Ready'],
     };
   }
 
   return {
     description:
-      'Curated campus drop available for self-pickup or dorm delivery via DuitNow QR checkout.',
-    price: '10.00',
-    tags: ['Trending 🔥', 'Fresh Drop'],
+      'Freshly prepared for direct campus self-pickup with instant DuitNow QR checkout.',
+    price: '8.00',
+    prepTime: '5',
+    tags: ['Fresh Drop'],
   };
 }
 

@@ -7,12 +7,14 @@ import {
   Package,
   Receipt,
   Search,
+  ShieldCheck,
   Star,
   Ticket,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type { Order, OrderStatus, Store } from '../types/jomorder';
+import { useEffect, useMemo, useState } from 'react';
+import { getTranslation } from '../data/i18n';
+import type { Language, Order, OrderStatus, Store } from '../types/jomorder';
 import {
   buildBuyerOrderWhatsAppMessage,
   buildWhatsAppUrl,
@@ -25,23 +27,25 @@ interface MyOrdersViewProps {
   myOrders: Order[];
   allOrders: Order[];
   stores: Store[];
+  language: Language;
   onExploreMarketplace: () => void;
   onOpenReceipt: (order: Order) => void;
   onOpenReview: (order: Order) => void;
+  onConfirmBuyerReceipt: (orderId: number) => void;
 }
 
 const PROGRESS_STEPS: Array<{ key: OrderStatus; label: string }> = [
-  { key: 'Pending Verification', label: 'Payment Verifying' },
-  { key: 'Preparing Order', label: 'In the Oven / Prepping' },
-  { key: 'Ready for Pickup', label: 'Ready for Drop-off' },
-  { key: 'Completed', label: 'Collected' },
+  { key: 'Pending Verification', label: 'Pending Verification' },
+  { key: 'Preparing', label: 'Preparing' },
+  { key: 'Ready for Pickup', label: 'Ready for Pickup' },
+  { key: 'Completed', label: 'Completed' },
 ];
 
 function getStepIndex(status: OrderStatus): number {
   switch (status) {
     case 'Pending Verification':
       return 0;
-    case 'Preparing Order':
+    case 'Preparing':
       return 1;
     case 'Ready for Pickup':
       return 2;
@@ -56,11 +60,41 @@ export function MyOrdersView({
   myOrders,
   allOrders,
   stores,
+  language,
   onExploreMarketplace,
   onOpenReceipt,
   onOpenReview,
+  onConfirmBuyerReceipt,
 }: MyOrdersViewProps) {
   const [lookupQuery, setLookupQuery] = useState('');
+  const [pendingConfirmOrderId, setPendingConfirmOrderId] = useState<number | null>(null);
+  const [confirmCountdown, setConfirmCountdown] = useState<number>(0);
+
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+
+  // 5-second auto-reset countdown for Two-Step Double Confirmation protection
+  useEffect(() => {
+    if (pendingConfirmOrderId === null) return;
+    if (confirmCountdown <= 0) {
+      setPendingConfirmOrderId(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setConfirmCountdown((c) => c - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [pendingConfirmOrderId, confirmCountdown]);
+
+  const handleTwoStepConfirmClick = (orderId: number) => {
+    if (pendingConfirmOrderId === orderId) {
+      setPendingConfirmOrderId(null);
+      setConfirmCountdown(0);
+      onConfirmBuyerReceipt(orderId);
+      return;
+    }
+    setPendingConfirmOrderId(orderId);
+    setConfirmCountdown(5);
+  };
 
   const lookupResults = useMemo(() => {
     if (!lookupQuery.trim()) return [];
@@ -75,15 +109,15 @@ export function MyOrdersView({
     <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-16 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold mb-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold mb-2">
             <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-            Digital Collection Pass
+            Self-Pickup Digital Pass
           </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-            My Pass &amp; Live Order Tracker
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+            {t('myOrdersTitle')}
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Track real-time drop status or search by 4-digit PIN / phone even in Guest mode.
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            {t('myOrdersSubtitle')}
           </p>
         </div>
 
@@ -102,19 +136,19 @@ export function MyOrdersView({
               type="search"
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
-              placeholder="Track PIN (e.g. 4821) or Phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              placeholder={t('trackPinPlaceholder')}
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
           {!lookupQuery.trim() && (
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
               <span className="text-[11px] text-slate-400 font-medium">Quick lookup:</span>
-              {['4821', '7392', '9184'].map((pin) => (
+              {['4821', '7392', '8823', '3190'].map((pin) => (
                 <button
                   key={pin}
                   type="button"
                   onClick={() => setLookupQuery(pin)}
-                  className="px-2 py-0.5 text-[11px] font-mono font-bold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 rounded-md"
+                  className="px-2 py-0.5 text-[11px] font-mono font-bold bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-slate-700 dark:text-slate-300 rounded-md"
                 >
                   #{pin}
                 </button>
@@ -125,22 +159,22 @@ export function MyOrdersView({
       </div>
 
       {displayedOrders.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center space-y-3">
-          <Package className="w-10 h-10 text-slate-300 mx-auto" aria-hidden="true" />
-          <h2 className="text-base font-bold text-slate-900">
-            {lookupQuery.trim() ? 'No matching collection pass found' : 'No active drop passes yet'}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center space-y-3">
+          <Package className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" aria-hidden="true" />
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            {lookupQuery.trim() ? 'No matching pickup pass found' : 'No active self-pickup passes yet'}
           </h2>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {lookupQuery.trim()
               ? 'Try another 4-digit PIN (like 4821 or 7392) or Malaysian phone number.'
-              : 'Explore live campus drops to claim items and get your instant 4-digit collection pass.'}
+              : 'Browse multi-campus vendors to order direct self-pickup and get your 4-digit PIN pass.'}
           </p>
           <button
             type="button"
             onClick={lookupQuery.trim() ? () => setLookupQuery('') : onExploreMarketplace}
             className="mt-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl"
           >
-            {lookupQuery.trim() ? 'Clear Search' : 'Explore Live Drops'}
+            {lookupQuery.trim() ? 'Clear Search' : t('exploreLiveDrops')}
           </button>
         </div>
       ) : (
@@ -149,6 +183,8 @@ export function MyOrdersView({
             const store = storeById.get(order.store_id);
             const activeStep = getStepIndex(order.status);
             const isRejected = order.status === 'Rejected';
+            const isReadyForPickup = order.status === 'Ready for Pickup';
+            const isConfirmArmed = pendingConfirmOrderId === order.id;
             const canReview =
               (order.status === 'Ready for Pickup' || order.status === 'Completed') &&
               !order.has_review;
@@ -156,29 +192,32 @@ export function MyOrdersView({
             return (
               <article
                 key={order.id}
-                className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xs"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-xs"
               >
                 {/* Digital Pass Ticket Header */}
                 <div className="bg-gradient-to-r from-slate-950 via-emerald-950 to-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className="px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-center shrink-0">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider">
-                        Collection PIN
+                        Pickup PIN
                       </div>
-                      <div className="font-mono text-2xl font-extrabold leading-none mt-0.5">
+                      <div className="font-mono text-2xl font-extrabold leading-none mt-0.5 tabular-nums">
                         #{order.pickup_pin}
                       </div>
                     </div>
                     <div>
                       <div className="text-xs text-emerald-300 font-semibold">
-                        Order #{order.id} · {formatOrderTimestamp(order.created_at)}
+                        Order #{order.id} · Queue #{order.queue_number} ·{' '}
+                        {formatOrderTimestamp(order.created_at)}
                       </div>
                       <h2 className="font-display text-lg font-extrabold text-white">
                         {order.store_name}
                       </h2>
                       <div className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
-                        <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                        {order.batch_slot}
+                        <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                        <span>
+                          {t('estPickupLabel')}: {order.estimated_pickup_time}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -194,8 +233,8 @@ export function MyOrdersView({
                 <div className="p-6 space-y-5">
                   {/* 4-Step Dynamic Progress Bar */}
                   {isRejected ? (
-                    <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
-                      <XCircle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                    <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
+                      <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
                       Order Rejected — Payment could not be matched and item stock has been restored.
                     </div>
                   ) : (
@@ -208,17 +247,17 @@ export function MyOrdersView({
                             key={step.key}
                             className={`p-3 rounded-2xl border transition-all ${
                               current
-                                ? 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-400 dark:border-emerald-500 text-emerald-900 dark:text-emerald-200 shadow-xs'
                                 : reached
-                                  ? 'bg-emerald-600/10 border-emerald-200 text-emerald-800'
-                                  : 'bg-slate-50 border-slate-200 text-slate-400'
+                                  ? 'bg-emerald-600/10 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
                             }`}
                           >
                             <div className="flex items-center justify-between text-[11px] font-bold mb-1">
                               <span>Step {index + 1}</span>
                               {reached && (
                                 <CheckCircle2
-                                  className="w-3.5 h-3.5 text-emerald-600"
+                                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
                                   aria-hidden="true"
                                 />
                               )}
@@ -230,22 +269,60 @@ export function MyOrdersView({
                     </div>
                   )}
 
+                  {/* Explicit Completion Audit Badge */}
+                  {order.status === 'Completed' && (
+                    <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span>
+                        {order.completed_by === 'buyer'
+                          ? t('completedByBuyerBadge')
+                          : t('completedBySellerBadge')}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Two-Step Double Confirmation Action for Ready for Pickup */}
+                  {isReadyForPickup && (
+                    <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="text-xs text-amber-950 dark:text-amber-200">
+                        <div className="font-extrabold">Ready at {order.pickup_spot}</div>
+                        <div>
+                          Double-tap confirmation prevents accidental receipt clicks before collection.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleTwoStepConfirmClick(order.id)}
+                        className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                          isConfirmArmed
+                            ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 ring-2 ring-amber-500/60'
+                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        {isConfirmArmed
+                          ? `${t('markReceivedStep2')} (${confirmCountdown}s)`
+                          : t('markReceivedStep1')}
+                      </button>
+                    </div>
+                  )}
+
                   {/* Details & Items */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-4">
                     <div className="space-y-1.5">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Items Claimed
                       </div>
                       {order.items.map((item, idx) => (
                         <div key={`${item.product_id}-${idx}`} className="text-xs">
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-slate-900 dark:text-white">
                             {item.qty}x {item.name}
                           </span>{' '}
-                          <span className="font-mono text-slate-500">
+                          <span className="font-mono text-slate-500 dark:text-slate-400">
                             ({formatRM(item.price * item.qty)})
                           </span>
                           {item.custom_note && (
-                            <p className="text-[11px] text-amber-800 italic">
+                            <p className="text-[11px] text-amber-800 dark:text-amber-300 italic">
                               Note: {item.custom_note}
                             </p>
                           )}
@@ -254,18 +331,18 @@ export function MyOrdersView({
                     </div>
 
                     <div className="space-y-1.5 text-xs">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Handover Details
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Self-Pickup Location
                       </div>
-                      <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                        {order.fulfillment_type}: {order.fulfillment_detail}
+                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                        {order.pickup_spot}
                       </div>
-                      <div className="text-slate-600">
+                      <div className="text-slate-600 dark:text-slate-300">
                         Buyer: {order.buyer_name} (+{order.buyer_phone})
                       </div>
                       {order.ai_scan_result && (
-                        <div className="text-emerald-700 font-semibold">
+                        <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
                           AI Verified Ref: {order.ai_scan_result.reference_no} (
                           {order.ai_scan_result.confidence_score}%)
                         </div>
@@ -279,9 +356,9 @@ export function MyOrdersView({
                       <button
                         type="button"
                         onClick={() => onOpenReceipt(order)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl"
                       >
-                        <Receipt className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                         View Receipt
                       </button>
 
@@ -293,10 +370,10 @@ export function MyOrdersView({
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-xl"
                         >
                           <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                          WhatsApp Creator
+                          WhatsApp Vendor
                         </a>
                       )}
                     </div>
@@ -309,12 +386,12 @@ export function MyOrdersView({
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all active:scale-95"
                         >
                           <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                          Leave Feedback &amp; Photo Proof
+                          {t('leaveFeedbackBtn')}
                         </button>
                       ) : order.has_review ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold">
                           <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
-                          Drop Review Posted
+                          Review Posted
                         </span>
                       ) : null}
                     </div>

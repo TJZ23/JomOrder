@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, GraduationCap, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type { UserProfile, UserRole } from '../types/jomorder';
 import { isMalaysianStudentEmail } from '../utils/commerce';
 
@@ -13,6 +14,7 @@ interface AuthModalProps {
     email: string;
     phone: string;
     role: UserRole;
+    campus: string;
     password: string;
   }) => { ok: boolean; error?: string; user?: UserProfile };
   onVerifyOtp: (userId: string) => void;
@@ -38,6 +40,7 @@ export function AuthModal({
   const [signUpEmail, setSignUpEmail] = useState('');
   const [phone, setPhone] = useState('601');
   const [role, setRole] = useState<UserRole>('buyer');
+  const [campus, setCampus] = useState<string>(MALAYSIAN_UNIVERSITIES[0]);
   const [signUpPassword, setSignUpPassword] = useState('');
 
   const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
@@ -83,6 +86,7 @@ export function AuthModal({
       email: signUpEmail,
       phone,
       role,
+      campus,
       password: signUpPassword,
     });
     if (!result.ok || !result.user) {
@@ -125,28 +129,28 @@ export function AuthModal({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden"
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full overflow-hidden max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {mode === 'signin'
                 ? 'Sign In to JomOrder Pro'
                 : mode === 'signup'
-                  ? 'Join Campus Creator Hub'
+                  ? 'Join Multi-Campus Hub'
                   : 'Instant Campus OTP'}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {mode === 'otp'
                 ? `Enter 1234 to activate ${pendingUser?.email ?? 'your account'}`
-                : 'Zero-friction Malaysian campus & creator commerce'}
+                : 'Student merchants & verified cottage kitchen partners'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-label="Close authentication modal"
           >
             <X className="w-5 h-5" />
@@ -154,7 +158,7 @@ export function AuthModal({
         </div>
 
         {mode !== 'otp' && (
-          <div className="grid grid-cols-2 bg-slate-100 mx-6 mt-5 p-1 rounded-xl">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 mx-6 mt-5 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => {
@@ -163,8 +167,8 @@ export function AuthModal({
               }}
               className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
                 mode === 'signin'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Sign In
@@ -177,8 +181,8 @@ export function AuthModal({
               }}
               className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
                 mode === 'signup'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Sign Up
@@ -189,7 +193,7 @@ export function AuthModal({
         <div className="p-6">
           {error && (
             <div
-              className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs"
+              className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs"
               role="alert"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
@@ -200,7 +204,7 @@ export function AuthModal({
           {mode === 'signin' && (
             <form onSubmit={handleSignInSubmit} className="space-y-4">
               <div>
-                <label htmlFor="signin-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="signin-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Email Address
                 </label>
                 <input
@@ -209,12 +213,12 @@ export function AuthModal({
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   placeholder="e.g. chloe@student.um.edu.my"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="signin-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="signin-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Password
                 </label>
                 <input
@@ -223,7 +227,7 @@ export function AuthModal({
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="password123"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
@@ -234,35 +238,29 @@ export function AuthModal({
                 Sign In
               </button>
 
-              <div className="pt-3 border-t border-slate-100">
-                <p className="text-[11px] font-semibold text-slate-500 mb-2">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
                   Quick-Fill Demo Accounts (password123):
                 </p>
                 <div className="grid grid-cols-1 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => quickFillDemo('chloe@student.um.edu.my')}
-                    className="text-left px-3 py-1.5 text-xs bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-lg text-slate-700"
-                  >
-                    <span className="font-semibold text-emerald-700">Creator (Bakes):</span>{' '}
-                    chloe@student.um.edu.my
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => quickFillDemo('hafiz@student.um.edu.my')}
-                    className="text-left px-3 py-1.5 text-xs bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-lg text-slate-700"
-                  >
-                    <span className="font-semibold text-emerald-700">Creator (Thrift):</span>{' '}
-                    hafiz@student.um.edu.my
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => quickFillDemo('ali@student.um.edu.my')}
-                    className="text-left px-3 py-1.5 text-xs bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-lg text-slate-700"
-                  >
-                    <span className="font-semibold text-amber-700">Buyer:</span>{' '}
-                    ali@student.um.edu.my
-                  </button>
+                  {[
+                    { role: 'UM Student Vendor', email: 'chloe@student.um.edu.my' },
+                    { role: 'UiTM Cottage Partner', email: 'salmah.cottage@jomorder.my' },
+                    { role: 'UTAR Student Vendor', email: 'hafiz@1utar.my' },
+                    { role: 'Student Buyer', email: 'ali@student.um.edu.my' },
+                  ].map((acc) => (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      onClick={() => quickFillDemo(acc.email)}
+                      className="text-left px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
+                    >
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {acc.role}:
+                      </span>{' '}
+                      {acc.email}
+                    </button>
+                  ))}
                 </div>
               </div>
             </form>
@@ -271,7 +269,7 @@ export function AuthModal({
           {mode === 'signup' && (
             <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
               <div>
-                <label htmlFor="signup-name" className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="signup-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Full Name
                 </label>
                 <input
@@ -280,12 +278,12 @@ export function AuthModal({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g. Nurul Aina"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Email Address
                 </label>
                 <input
@@ -294,62 +292,84 @@ export function AuthModal({
                   value={signUpEmail}
                   onChange={(e) => setSignUpEmail(e.target.value)}
                   placeholder="e.g. aina@student.um.edu.my"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
                 {isEduMy && (
-                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-800 shadow-xs">
-                    <GraduationCap className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                    Verified Student Merchant (.edu.my)
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                    <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
+                    Verified Student (.edu.my)
                   </div>
                 )}
               </div>
 
-              <div>
-                <label htmlFor="signup-phone" className="block text-xs font-semibold text-slate-700 mb-1">
-                  WhatsApp Phone (Malaysia)
-                </label>
-                <input
-                  id="signup-phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="60123456789"
-                  className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="signup-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Primary Campus
+                  </label>
+                  <select
+                    id="signup-campus"
+                    value={campus}
+                    onChange={(e) => setCampus(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  >
+                    {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                      <option key={uni} value={uni}>
+                        {uni}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="signup-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    WhatsApp Phone
+                  </label>
+                  <input
+                    id="signup-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="60123456789"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">Account Role</span>
+                <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Account Role
+                </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setRole('buyer')}
                     className={`p-2.5 rounded-xl border text-left transition-colors ${
                       role === 'buyer'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-200'
+                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="text-xs font-bold">Buyer</div>
-                    <div className="text-[11px] text-slate-500">Shop campus drops</div>
+                    <div className="text-[11px] opacity-80">Order self-pickup</div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setRole('seller')}
                     className={`p-2.5 rounded-xl border text-left transition-colors ${
                       role === 'seller'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-200'
+                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <div className="text-xs font-bold">Creator / Seller</div>
-                    <div className="text-[11px] text-slate-500">Launch DuitNow drops</div>
+                    <div className="text-xs font-bold">Vendor / Partner</div>
+                    <div className="text-[11px] opacity-80">Launch DuitNow shop</div>
                   </button>
                 </div>
               </div>
 
               <div>
-                <label htmlFor="signup-password" className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="signup-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Password
                 </label>
                 <input
@@ -358,7 +378,7 @@ export function AuthModal({
                   value={signUpPassword}
                   onChange={(e) => setSignUpPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
@@ -366,26 +386,26 @@ export function AuthModal({
                 type="submit"
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
               >
-                Create Account & Verify OTP
+                Create Account &amp; Verify OTP
               </button>
             </form>
           )}
 
           {mode === 'otp' && (
             <form onSubmit={handleOtpSubmit} className="space-y-4">
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   Hackathon Demo Mode Active
                 </div>
-                <p className="text-xs text-emerald-800 leading-relaxed">
+                <p className="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
                   Enter OTP <strong className="font-mono text-sm">1234</strong> to verify{' '}
                   <span className="font-semibold">{pendingUser?.email}</span>.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="otp-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="otp-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   4-Digit OTP Code
                 </label>
                 <div className="relative">
@@ -401,7 +421,7 @@ export function AuthModal({
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder="1234"
-                    className="w-full pl-10 pr-4 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full pl-10 pr-4 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
               </div>
@@ -411,7 +431,7 @@ export function AuthModal({
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                Verify & Continue
+                Verify &amp; Continue
               </button>
             </form>
           )}

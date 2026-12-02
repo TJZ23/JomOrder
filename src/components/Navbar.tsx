@@ -1,44 +1,72 @@
 import {
   BadgeCheck,
+  Building2,
   Compass,
+  Crown,
+  Globe,
   LogOut,
   Menu,
+  Moon,
   PlusCircle,
   RotateCcw,
   Sparkles,
+  Sun,
   Ticket,
   UserCheck,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { ActivePage, UserProfile } from '../types/jomorder';
+import { getTranslation } from '../data/i18n';
+import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
+import type { ActivePage, Language, ThemeMode, UserProfile } from '../types/jomorder';
 
 interface NavbarProps {
   activePage: ActivePage;
   currentUser: UserProfile | null;
   activeOrderCount: number;
   hasOwnedStores: boolean;
+  language: Language;
+  theme: ThemeMode;
+  selectedCampus: string;
+  onSelectLanguage: (lang: Language) => void;
+  onToggleTheme: () => void;
+  onSelectCampus: (campus: string) => void;
   onNavigate: (page: ActivePage) => void;
   onOpenAuth: (initialMode?: 'signin' | 'signup') => void;
   onOpenCreateStore: () => void;
+  onOpenProModal: () => void;
   onSwitchDemoUser: (userId: string | null) => void;
   onLogout: () => void;
   onResetDemoData: () => void;
 }
+
+const LANGUAGES: Array<{ code: Language; label: string }> = [
+  { code: 'en', label: 'EN' },
+  { code: 'bm', label: 'BM' },
+  { code: 'zh', label: '中文' },
+];
 
 export function Navbar({
   activePage,
   currentUser,
   activeOrderCount,
   hasOwnedStores,
+  language,
+  theme,
+  selectedCampus,
+  onSelectLanguage,
+  onToggleTheme,
+  onSelectCampus,
   onNavigate,
   onOpenAuth,
   onOpenCreateStore,
+  onOpenProModal,
   onSwitchDemoUser,
   onLogout,
   onResetDemoData,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
   const handleSellerAction = () => {
     setMobileMenuOpen(false);
@@ -55,55 +83,44 @@ export function Navbar({
     `px-3.5 py-2 text-sm font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
       isActive
         ? 'bg-emerald-600 text-white shadow-xs'
-        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
     }`;
 
   return (
     <>
-      {/* Persistent Judge 1-Click Demo Switcher Strip */}
-      <div className="bg-slate-900/95 backdrop-blur-md text-slate-200 border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 sm:py-1.5 flex flex-wrap items-center justify-between gap-2">
+      {/* Persistent Multi-Campus Judge & Locale Utility Bar */}
+      <div className="bg-slate-900 dark:bg-slate-950 text-slate-200 border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="text-xs font-bold text-amber-400 whitespace-nowrap mr-1">
-              Demo Switcher
+            <span className="text-xs font-bold text-amber-400 whitespace-nowrap mr-0.5">
+              {t('demoMode')}
             </span>
             <span className="text-slate-700 hidden sm:inline" aria-hidden="true">
               |
             </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onSwitchDemoUser('user-chloe')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  currentUser?.id === 'user-chloe'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-              >
-                Creator: Chloe
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchDemoUser('user-hafiz')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  currentUser?.id === 'user-hafiz'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-              >
-                Creator: Hafiz
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchDemoUser('user-ali')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  currentUser?.id === 'user-ali'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-              >
-                Buyer: Ali
-              </button>
+            <div className="flex flex-wrap items-center gap-1">
+              {[
+                { id: 'user-chloe', label: 'Chloe (UM)' },
+                { id: 'user-salmah', label: 'Mak Cik Salmah (UiTM)' },
+                { id: 'user-hafiz', label: 'Hafiz (UTAR)' },
+                { id: 'user-ali', label: 'Buyer: Ali' },
+              ].map((demo) => {
+                const active = currentUser?.id === demo.id;
+                return (
+                  <button
+                    key={demo.id}
+                    type="button"
+                    onClick={() => onSwitchDemoUser(demo.id)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {demo.label}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => onSwitchDemoUser(null)}
@@ -113,47 +130,118 @@ export function Navbar({
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                 }`}
               >
-                Guest Buyer
+                Guest
               </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onResetDemoData}
-            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
-            title="Restore pre-loaded campus demo data"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reset Demo
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Tri-lingual Language Switcher */}
+            <div
+              className="inline-flex items-center bg-slate-800 border border-slate-700 rounded-lg p-0.5"
+              role="group"
+              aria-label="Language switcher"
+            >
+              <Globe className="w-3.5 h-3.5 text-emerald-400 mx-1.5 shrink-0" aria-hidden="true" />
+              {LANGUAGES.map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => onSelectLanguage(item.code)}
+                  className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition-colors whitespace-nowrap ${
+                    language === item.code
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Light / Dark Mode Toggle */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetDemoData}
+              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              title="Restore pre-loaded multi-campus demo data"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('resetDemo')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Sticky Glassmorphism Top Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => onNavigate('marketplace')}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl"
-          >
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm">
-              JO
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-                JomOrder Pro
+      <header className="sticky top-0 z-40 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Brand Wordmark & Campus Selector */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('marketplace')}
+              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl"
+            >
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm">
+                JO
               </span>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-gradient-to-r from-emerald-600 to-emerald-500 text-white">
-                v4.0
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  {t('brandName')}
+                </span>
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white">
+                  v4.0
+                </span>
+              </div>
+            </button>
+
+            {/* Campus Selector Dropdown */}
+            <div className="hidden lg:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+              <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <label htmlFor="navbar-campus-select" className="sr-only">
+                Select Campus
+              </label>
+              <select
+                id="navbar-campus-select"
+                value={selectedCampus}
+                onChange={(e) => {
+                  onSelectCampus(e.target.value);
+                  if (activePage !== 'marketplace') {
+                    onNavigate('marketplace');
+                  }
+                }}
+                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none max-w-[175px]"
+              >
+                <option value="All" className="bg-white dark:bg-slate-900">
+                  {t('allCampuses')}
+                </option>
+                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                  <option key={uni} value={uni} className="bg-white dark:bg-slate-900">
+                    {uni}
+                  </option>
+                ))}
+              </select>
             </div>
-          </button>
+          </div>
 
           {/* Primary Navigation Links */}
-          <nav className="hidden md:flex items-center gap-2" aria-label="Primary Navigation">
+          <nav className="hidden md:flex items-center gap-1.5" aria-label="Primary Navigation">
             <button
               type="button"
               onClick={() => onNavigate('marketplace')}
@@ -162,7 +250,7 @@ export function Navbar({
               )}
             >
               <Compass className="w-4 h-4" aria-hidden="true" />
-              Explore Drops
+              {t('navExplore')}
             </button>
 
             <button
@@ -171,7 +259,7 @@ export function Navbar({
               className={navLinkClass(activePage === 'my-orders')}
             >
               <Ticket className="w-4 h-4" aria-hidden="true" />
-              My Pass / Orders
+              {t('navMyOrders')}
               {activeOrderCount > 0 && (
                 <span
                   className={`ml-0.5 px-1.5 py-0.5 text-[11px] font-bold leading-none rounded-full tabular-nums ${
@@ -192,49 +280,52 @@ export function Navbar({
                 className={navLinkClass(activePage === 'seller-dashboard')}
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
-                Creator Studio
+                {t('navSellerPos')}
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleSellerAction}
-                className="px-3.5 py-2 text-sm font-semibold rounded-xl text-amber-900 bg-amber-100 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                className="px-3.5 py-2 text-sm font-semibold rounded-xl text-amber-950 bg-amber-300 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
               >
                 <PlusCircle className="w-4 h-4" aria-hidden="true" />
-                Launch a Drop
+                {t('navLaunchShop')}
               </button>
             )}
           </nav>
 
-          {/* Account Controls */}
-          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+          {/* Account & Pro Controls */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenProModal}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/40 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+              Pro
+            </button>
+
             {currentUser ? (
-              <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-2 text-xs text-slate-700 bg-slate-100/90 border border-slate-200 px-3 py-1.5 rounded-xl">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                  <span className="font-semibold text-slate-900 whitespace-nowrap">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-xl">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[120px] truncate">
                     {currentUser.full_name}
                   </span>
-                  {currentUser.is_student_email && (
+                  {currentUser.is_student && (
                     <BadgeCheck
-                      className="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                      aria-label="Verified .edu.my Student"
+                      className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      aria-label="Verified Student"
                     />
                   )}
-                  <span aria-hidden="true" className="text-slate-400">
-                    ·
-                  </span>
-                  <span className="capitalize text-slate-600 font-medium whitespace-nowrap">
-                    {currentUser.role}
-                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  Logout
+                  {t('logout')}
                 </button>
               </div>
             ) : (
@@ -243,7 +334,7 @@ export function Navbar({
                 onClick={() => onOpenAuth('signin')}
                 className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
-                Sign In / Join
+                {t('signInJoin')}
               </button>
             )}
           </div>
@@ -252,7 +343,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -262,17 +353,42 @@ export function Navbar({
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
+          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-2">
+            <div className="pb-2">
+              <label
+                htmlFor="mobile-campus-select"
+                className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1"
+              >
+                Campus
+              </label>
+              <select
+                id="mobile-campus-select"
+                value={selectedCampus}
+                onChange={(e) => {
+                  onSelectCampus(e.target.value);
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full px-3 py-2 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white"
+              >
+                <option value="All">{t('allCampuses')}</option>
+                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                  <option key={uni} value={uni}>
+                    {uni}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="button"
               onClick={() => {
                 onNavigate('marketplace');
                 setMobileMenuOpen(false);
               }}
-              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 hover:bg-slate-100 flex items-center gap-2"
+              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
             >
-              <Compass className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-              Explore Drops
+              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              {t('navExplore')}
             </button>
 
             <button
@@ -281,11 +397,11 @@ export function Navbar({
                 onNavigate('my-orders');
                 setMobileMenuOpen(false);
               }}
-              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 hover:bg-slate-100 flex items-center justify-between"
+              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
             >
               <span className="flex items-center gap-2">
-                <Ticket className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                My Pass / Orders
+                <Ticket className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                {t('navMyOrders')}
               </span>
               {activeOrderCount > 0 && (
                 <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-600 text-white tabular-nums">
@@ -297,19 +413,33 @@ export function Navbar({
             <button
               type="button"
               onClick={handleSellerAction}
-              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 hover:bg-slate-100 flex items-center gap-2"
+              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
             >
-              <Sparkles className="w-4 h-4 text-amber-600" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 text-amber-500" aria-hidden="true" />
               {currentUser?.role === 'seller' || hasOwnedStores
-                ? 'Creator Studio'
-                : 'Launch a Drop'}
+                ? t('navSellerPos')
+                : t('navLaunchShop')}
             </button>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenProModal();
+                setMobileMenuOpen(false);
+              }}
+              className="w-full text-left px-3 py-2.5 text-sm font-semibold rounded-xl text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 flex items-center gap-2"
+            >
+              <Crown className="w-4 h-4 text-amber-500" aria-hidden="true" />
+              {t('upgradeProBtn')}
+            </button>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
               {currentUser ? (
                 <>
-                  <div className="text-xs text-slate-600">
-                    <span className="font-semibold text-slate-900">{currentUser.full_name}</span>{' '}
+                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {currentUser.full_name}
+                    </span>{' '}
                     · <span className="capitalize">{currentUser.role}</span>
                   </div>
                   <button
@@ -318,9 +448,9 @@ export function Navbar({
                       onLogout();
                       setMobileMenuOpen(false);
                     }}
-                    className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 rounded-lg"
+                    className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 dark:bg-rose-950 dark:text-rose-300 rounded-lg"
                   >
-                    Logout
+                    {t('logout')}
                   </button>
                 </>
               ) : (
@@ -332,7 +462,7 @@ export function Navbar({
                   }}
                   className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-xl"
                 >
-                  Sign In / Join
+                  {t('signInJoin')}
                 </button>
               )}
             </div>

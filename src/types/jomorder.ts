@@ -1,4 +1,8 @@
+export type Language = 'en' | 'bm' | 'zh';
+export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
+export type VendorType = 'Student Merchant' | 'Campus Partner / Cottage Business';
+export type CompletedBy = 'buyer' | 'seller' | null;
 
 export type StoreCategory =
   | 'Campus Bites & Bakes'
@@ -6,11 +10,9 @@ export type StoreCategory =
   | 'Crafts & Merch'
   | 'Gadgets & Dorm';
 
-export type FulfillmentType = 'Self-Pickup' | 'Dorm Delivery';
-
 export type OrderStatus =
   | 'Pending Verification'
-  | 'Preparing Order'
+  | 'Preparing'
   | 'Ready for Pickup'
   | 'Completed'
   | 'Rejected';
@@ -22,10 +24,15 @@ export interface UserProfile {
   full_name: string;
   phone: string;
   role: UserRole;
+  campus: string;
   is_verified: boolean;
-  is_student_email: boolean;
-  university?: string;
+  is_student: boolean;
   created_at: string;
+}
+
+export interface DailySalePoint {
+  day: string;
+  amount_rm: number;
 }
 
 export interface Store {
@@ -35,17 +42,24 @@ export interface Store {
   store_name: string;
   seller_name: string;
   seller_phone: string;
+  campus: string;
+  vendor_type: VendorType;
   category: StoreCategory;
   tagline: string;
   announcement: string;
   pickup_locations: string[];
-  drop_batches: string[];
-  delivery_fee: number;
-  free_delivery_threshold: number;
+  base_prep_time_minutes: number;
   duitnow_qr_url: string;
   bank_details: string;
   is_open: boolean;
-  instagram_handle?: string;
+  is_pro_member: boolean;
+  weekly_sales?: DailySalePoint[];
+  social_links: {
+    instagram?: string;
+    telegram?: string;
+    tiktok?: string;
+    xhs?: string;
+  };
 }
 
 export interface Product {
@@ -55,6 +69,7 @@ export interface Product {
   description: string;
   price: number;
   stock: number;
+  prep_time_minutes: number;
   image_url: string;
   tags: string[];
   is_available: boolean;
@@ -84,15 +99,14 @@ export interface Order {
   buyer_id: string;
   buyer_name: string;
   buyer_phone: string;
-  fulfillment_type: FulfillmentType;
-  fulfillment_detail: string;
-  batch_slot: string;
+  pickup_spot: string;
+  queue_number: number;
+  estimated_pickup_time: string;
   items: OrderItem[];
-  subtotal: number;
-  delivery_fee: number;
   total_price: number;
   payment_proof_url: string;
   status: OrderStatus;
+  completed_by: CompletedBy;
   ai_scan_result?: AIReceiptScanResult;
   has_review?: boolean;
   created_at: string;
@@ -107,6 +121,14 @@ export interface Review {
   comment: string;
   photo_url?: string;
   created_at: string;
+}
+
+export interface SubscriptionPlan {
+  id: 'free' | 'pro_monthly' | 'pro_annual';
+  name: string;
+  price_rm: number;
+  billing_period: 'monthly' | 'annual' | 'free';
+  perks: string[];
 }
 
 export type ActivePage = 'marketplace' | 'storefront' | 'my-orders' | 'seller-dashboard';

@@ -1,14 +1,17 @@
 import {
+  BarChart3,
   BellRing,
   CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Crown,
   Delete,
   Download,
   Edit3,
   Eye,
   Handshake,
   KeyRound,
+  Lock,
   MessageCircle,
   Minus,
   Package,
@@ -19,19 +22,23 @@ import {
   Search,
   Settings,
   Share2,
+  ShieldCheck,
   Sparkles,
   Store as StoreIcon,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getTranslation } from '../data/i18n';
+import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
-  AIReceiptScanResult,
+  Language,
   Order,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  VendorType,
 } from '../types/jomorder';
 import {
   buildSellerOrderWhatsAppMessage,
@@ -54,11 +61,13 @@ interface SellerDashboardViewProps {
   products: Product[];
   orders: Order[];
   prepCheckedIds: Record<string, boolean>;
+  language: Language;
   expressPinSignal: number;
   autoScanPendingSignal: number;
   onToggleStoreOpen: (storeId: number) => void;
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
   onUpdateOrderStatus: (orderId: number, status: OrderStatus) => void;
+  onCompleteSellerHandover: (orderId: number) => void;
   onBatchVerifyAllPending: (storeId: number) => void;
   onBatchMarkAllReady: (storeId: number) => void;
   onOpenReceipt: (order: Order, autoScan?: boolean) => void;
@@ -69,6 +78,7 @@ interface SellerDashboardViewProps {
     description: string;
     price: number;
     stock: number;
+    prep_time_minutes: number;
     image_url: string;
     tags: string[];
   }) => void;
@@ -77,6 +87,7 @@ interface SellerDashboardViewProps {
   onDeleteProduct: (productId: number) => void;
   onOpenCreateStore: () => void;
   onOpenShareShop: (store: Store) => void;
+  onOpenProModal: () => void;
   onVisitStorefront: (storeId: number) => void;
   onNotify: (text: string, type?: 'success' | 'info' | 'warning') => void;
 }
@@ -86,7 +97,7 @@ type StudioTab = 'orders' | 'prep' | 'products' | 'settings';
 const STATUS_FILTERS: Array<OrderStatus | 'All'> = [
   'All',
   'Pending Verification',
-  'Preparing Order',
+  'Preparing',
   'Ready for Pickup',
   'Completed',
   'Rejected',
@@ -106,11 +117,13 @@ export function SellerDashboardView({
   products,
   orders,
   prepCheckedIds,
+  language,
   expressPinSignal,
   autoScanPendingSignal,
   onToggleStoreOpen,
   onUpdateStore,
   onUpdateOrderStatus,
+  onCompleteSellerHandover,
   onBatchVerifyAllPending,
   onBatchMarkAllReady,
   onOpenReceipt,
@@ -121,9 +134,12 @@ export function SellerDashboardView({
   onDeleteProduct,
   onOpenCreateStore,
   onOpenShareShop,
+  onOpenProModal,
   onVisitStorefront,
   onNotify,
 }: SellerDashboardViewProps) {
+  const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+
   const [activeTab, setActiveTab] = useState<StudioTab>('orders');
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -135,28 +151,35 @@ export function SellerDashboardView({
 
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
+  const [settingsCampus, setSettingsCampus] = useState<string>(MALAYSIAN_UNIVERSITIES[0]);
+  const [settingsVendorType, setSettingsVendorType] =
+    useState<VendorType>('Student Merchant');
   const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [settingsTagline, setSettingsTagline] = useState('');
   const [settingsAnnouncement, setSettingsAnnouncement] = useState('');
   const [settingsPickups, setSettingsPickups] = useState('');
-  const [settingsBatches, setSettingsBatches] = useState('');
-  const [settingsFee, setSettingsFee] = useState('1.50');
-  const [settingsThreshold, setSettingsThreshold] = useState('18.00');
+  const [settingsBasePrep, setSettingsBasePrep] = useState('8');
   const [settingsBank, setSettingsBank] = useState('');
   const [settingsIg, setSettingsIg] = useState('');
+  const [settingsTg, setSettingsTg] = useState('');
+  const [settingsTiktok, setSettingsTiktok] = useState('');
+  const [settingsXhs, setSettingsXhs] = useState('');
 
   useEffect(() => {
     if (!activeStore) return;
     setSettingsName(activeStore.store_name);
+    setSettingsCampus(activeStore.campus);
+    setSettingsVendorType(activeStore.vendor_type);
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
     setSettingsPickups(activeStore.pickup_locations.join(', '));
-    setSettingsBatches(activeStore.drop_batches.join(', '));
-    setSettingsFee(activeStore.delivery_fee.toFixed(2));
-    setSettingsThreshold(activeStore.free_delivery_threshold.toFixed(2));
+    setSettingsBasePrep(String(activeStore.base_prep_time_minutes));
     setSettingsBank(activeStore.bank_details);
-    setSettingsIg(activeStore.instagram_handle ?? '');
+    setSettingsIg(activeStore.social_links.instagram ?? '');
+    setSettingsTg(activeStore.social_links.telegram ?? '');
+    setSettingsTiktok(activeStore.social_links.tiktok ?? '');
+    setSettingsXhs(activeStore.social_links.xhs ?? '');
   }, [activeStore]);
 
   // Tour 3 signal: focus POS Rapid PIN Keypad with #4821 pre-filled
@@ -170,13 +193,13 @@ export function SellerDashboardView({
     }, 60);
   }, [expressPinSignal]);
 
-  // Tour 2 signal: open AI Receipt Scanner on pending Order #1042
+  // Tour 2 signal: open AI Receipt Scanner on pending Order #102
   useEffect(() => {
     if (autoScanPendingSignal === 0 || !activeStore) return;
     setActiveTab('orders');
     const storeOrders = orders.filter((o) => o.store_id === activeStore.id);
     const pendingTarget =
-      storeOrders.find((o) => o.id === 1042) ??
+      storeOrders.find((o) => o.id === 102) ??
       storeOrders.find((o) => o.status === 'Pending Verification') ??
       storeOrders[0];
     if (pendingTarget) {
@@ -215,20 +238,20 @@ export function SellerDashboardView({
   if (!activeStore) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
-        <StoreIcon className="w-12 h-12 text-emerald-600 mx-auto" aria-hidden="true" />
-        <h1 className="font-display text-2xl font-extrabold text-slate-900">
-          Launch Your First Creator Drop Shop
+        <StoreIcon className="w-12 h-12 text-emerald-600 dark:text-emerald-400 mx-auto" aria-hidden="true" />
+        <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          Launch Your Campus Vendor Shop
         </h1>
-        <p className="text-sm text-slate-500 max-w-md mx-auto">
-          You don&apos;t have a creator shop yet. Launch one in 60 seconds or switch to Creator: Chloe
-          or Creator: Hafiz in the top navbar.
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+          You don&apos;t have a vendor shop yet. Launch one in 60 seconds or switch to Chloe (UM),
+          Mak Cik Salmah (UiTM), or Hafiz (UTAR) in the top bar.
         </p>
         <button
           type="button"
           onClick={onOpenCreateStore}
           className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl"
         >
-          Launch Creator Drop
+          {t('launchYourShop')}
         </button>
       </div>
     );
@@ -236,7 +259,9 @@ export function SellerDashboardView({
 
   const metrics = computeSellerMetrics(activeStore.id, orders, products);
   const pendingCount = storeOrders.filter((o) => o.status === 'Pending Verification').length;
-  const preparingCount = storeOrders.filter((o) => o.status === 'Preparing Order').length;
+  const preparingCount = storeOrders.filter((o) => o.status === 'Preparing').length;
+  const weeklyPoints = activeStore.weekly_sales ?? [];
+  const maxWeeklyPoint = Math.max(100, ...weeklyPoints.map((d) => d.amount_rm));
 
   const handleKeypadPress = (digit: string) => {
     setExpressPinInput((prev) => (prev.length < 4 ? prev + digit : digit));
@@ -260,6 +285,8 @@ export function SellerDashboardView({
     e.preventDefault();
     onUpdateStore(activeStore.id, {
       store_name: settingsName.trim() || activeStore.store_name,
+      campus: settingsCampus,
+      vendor_type: settingsVendorType,
       category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
       announcement: settingsAnnouncement.trim(),
@@ -267,53 +294,72 @@ export function SellerDashboardView({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      drop_batches: settingsBatches
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      delivery_fee: Math.max(0, Number.parseFloat(settingsFee) || 0),
-      free_delivery_threshold: Math.max(0, Number.parseFloat(settingsThreshold) || 0),
+      base_prep_time_minutes: Math.max(2, Number.parseInt(settingsBasePrep, 10) || 8),
       bank_details: settingsBank.trim() || activeStore.bank_details,
-      instagram_handle: settingsIg.trim() || undefined,
+      social_links: {
+        instagram: settingsIg.trim() || undefined,
+        telegram: settingsTg.trim() || undefined,
+        tiktok: settingsTiktok.trim() || undefined,
+        xhs: settingsXhs.trim() || undefined,
+      },
     });
   };
 
   const getStatusPillClass = (status: OrderStatus) => {
     switch (status) {
       case 'Pending Verification':
-        return 'bg-amber-100 text-amber-900 border-amber-200';
-      case 'Preparing Order':
-        return 'bg-sky-100 text-sky-900 border-sky-200';
+        return 'bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-500/30';
+      case 'Preparing':
+        return 'bg-sky-100 dark:bg-sky-500/20 text-sky-900 dark:text-sky-300 border-sky-200 dark:border-sky-500/30';
       case 'Ready for Pickup':
-        return 'bg-emerald-100 text-emerald-900 border-emerald-200';
+        return 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30';
       case 'Completed':
-        return 'bg-slate-200 text-slate-800 border-slate-300';
+        return 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-600';
       case 'Rejected':
-        return 'bg-rose-100 text-rose-900 border-rose-200';
+        return 'bg-rose-100 dark:bg-rose-500/20 text-rose-900 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
     }
   };
 
   const isExpressPaid =
     expressOrder &&
-    (expressOrder.status === 'Preparing Order' ||
+    (expressOrder.status === 'Preparing' ||
       expressOrder.status === 'Ready for Pickup' ||
       expressOrder.status === 'Completed');
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-16 space-y-6">
       {/* Studio Header */}
-      <section className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-              Creator Studio
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+              {t('sellerPosTitle')}
             </span>
+            <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-slate-500 dark:text-slate-400">{activeStore.campus}</span>
+            {activeStore.is_pro_member ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-bold">
+                <Crown className="w-3 h-3" aria-hidden="true" />
+                {t('proActiveBadge')}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenProModal}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold"
+              >
+                <Crown className="w-3 h-3" aria-hidden="true" />
+                {t('upgradeProBtn')}
+              </button>
+            )}
             {stores.length > 1 && (
               <select
                 value={activeStore.id}
                 onChange={(e) => onSelectStore(Number(e.target.value))}
-                aria-label="Select active creator shop"
-                className="px-2.5 py-1 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg"
+                aria-label="Select active vendor shop"
+                className="px-2.5 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
               >
                 {stores.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -323,11 +369,11 @@ export function SellerDashboardView({
               </select>
             )}
           </div>
-          <h1 className="font-display text-2xl font-extrabold text-slate-900">
+          <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
             {activeStore.store_name}
           </h1>
-          <p className="text-xs text-slate-500">
-            Verify DuitNow receipts with AI, run kitchen prep counts, and hand over drops by PIN.
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Verify DuitNow receipts, track queue ETAs, and complete handovers by 4-digit PIN.
           </p>
         </div>
 
@@ -335,38 +381,38 @@ export function SellerDashboardView({
           <button
             type="button"
             onClick={() => onToggleStoreOpen(activeStore.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
               activeStore.is_open
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
+                : 'bg-rose-50 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-700'
             }`}
           >
             <Power className="w-3.5 h-3.5" aria-hidden="true" />
-            {activeStore.is_open ? 'Drop Live' : 'Drop Paused'}
+            {activeStore.is_open ? 'Pickup Open' : t('shopPaused')}
           </button>
 
           <button
             type="button"
             onClick={() => onOpenShareShop(activeStore)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
           >
-            <Share2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-            Drop Poster
+            <Share2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            {t('launchHubBtn')}
           </button>
 
           <button
             type="button"
             onClick={() => onVisitStorefront(activeStore.id)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            Preview Shop
+            Preview
           </button>
 
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             Export CSV
@@ -374,45 +420,81 @@ export function SellerDashboardView({
         </div>
       </section>
 
-      {/* Bento KPI Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Confirmed + Pending Revenue</div>
-          <div className="font-mono text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums">
-            {formatRM(metrics.totalRevenue)}
+      {/* Bento KPI & Store Weekly Trend Strip */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Direct Revenue
+            </div>
+            <div className="font-mono text-xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
+              {formatRM(metrics.totalRevenue)}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Needs Check
+            </div>
+            <div className="font-mono text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+              {metrics.pendingCount}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Queue Orders
+            </div>
+            <div className="font-mono text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
+              {metrics.totalOrders}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Menu Items
+            </div>
+            <div className="font-mono text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
+              {metrics.totalProducts}
+            </div>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Needs Receipt Check</div>
-          <div className="font-mono text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">
-            {metrics.pendingCount}
+
+        {/* Store Mini Weekly Sales Chart */}
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+          <div className="space-y-1 shrink-0">
+            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">
+              <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('weeklySalesTitle')}
+            </div>
+            <div className="font-mono text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">
+              {formatRM(weeklyPoints.reduce((s, d) => s + d.amount_rm, 0))}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Mon–Sun RM trend</div>
           </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Total Drop Orders</div>
-          <div className="font-mono text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
-            {metrics.totalOrders}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Catalog Items</div>
-          <div className="font-mono text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
-            {metrics.totalProducts}
+          <div className="flex-1 grid grid-cols-7 gap-1.5 items-end h-14">
+            {weeklyPoints.map((pt) => (
+              <div key={pt.day} className="flex flex-col items-center justify-end h-full">
+                <div
+                  style={{ height: `${Math.max(15, Math.round((pt.amount_rm / maxWeeklyPoint) * 100))}%` }}
+                  className="w-full rounded-t bg-emerald-500 dark:bg-emerald-400"
+                  title={`${pt.day}: ${formatRM(pt.amount_rm)}`}
+                />
+                <span className="text-[9px] font-bold text-slate-400 mt-1">{pt.day[0]}</span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
       {/* Studio Tabs */}
       <div
-        className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 pb-3"
+        className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 dark:border-slate-800 pb-3"
         role="tablist"
-        aria-label="Creator Studio sections"
+        aria-label="Seller Studio sections"
       >
         {[
-          { id: 'orders' as const, label: `Live Orders (${storeOrders.length})`, icon: Receipt },
-          { id: 'prep' as const, label: 'Prep Counter & Broadcast', icon: ClipboardList },
-          { id: 'products' as const, label: `Drop Catalog (${storeProducts.length})`, icon: Package },
-          { id: 'settings' as const, label: 'Shop Settings', icon: Settings },
+          { id: 'orders' as const, label: `${t('tabOrders')} (${storeOrders.length})`, icon: Receipt },
+          { id: 'prep' as const, label: t('tabPrep'), icon: ClipboardList },
+          { id: 'products' as const, label: `${t('tabCatalog')} (${storeProducts.length})`, icon: Package },
+          { id: 'settings' as const, label: t('tabSettings'), icon: Settings },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -426,7 +508,7 @@ export function SellerDashboardView({
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -436,17 +518,16 @@ export function SellerDashboardView({
         })}
       </div>
 
-      {/* TAB 1: ORDERS + POS PIN KEYPAD + AI SCANNER + BATCH ACTIONS */}
+      {/* TAB 1: QUEUE ORDERS + POS PIN KEYPAD + AI SCANNER */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
-          {/* POS-Style Rapid PIN Handover Bar */}
+          {/* POS Rapid PIN Handover Bar */}
           <section className="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white rounded-3xl p-5 sm:p-6 border border-emerald-700/60 shadow-lg">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left: Input + Keypad */}
               <div className="lg:col-span-5 space-y-3">
                 <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
                   <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  POS Rapid PIN Collection Keypad
+                  {t('expressPinTitle')}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -474,7 +555,6 @@ export function SellerDashboardView({
                   )}
                 </div>
 
-                {/* Clickable Numeric Keypad */}
                 <div className="grid grid-cols-6 gap-1.5" aria-label="Numeric PIN keypad">
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
                     <button
@@ -497,7 +577,6 @@ export function SellerDashboardView({
                   </button>
                 </div>
 
-                {/* Quick Active PIN Pills */}
                 {activePickupPins.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="text-[11px] text-emerald-200/80 font-medium">
@@ -521,7 +600,6 @@ export function SellerDashboardView({
                 )}
               </div>
 
-              {/* Right: Matched Order Handover Card */}
               <div className="lg:col-span-7">
                 {expressOrder ? (
                   <div className="bg-white text-slate-900 rounded-2xl p-5 space-y-4 shadow-md">
@@ -545,12 +623,12 @@ export function SellerDashboardView({
                           {expressOrder.buyer_name}
                         </h3>
                         <p className="text-xs text-slate-500">
-                          {expressOrder.fulfillment_type} · {expressOrder.fulfillment_detail}
+                          Queue #{expressOrder.queue_number} · {expressOrder.pickup_spot}
                         </p>
                       </div>
                       <div className="text-right">
                         <div className="text-[11px] text-slate-500">Total</div>
-                        <div className="font-mono text-lg font-extrabold text-emerald-700">
+                        <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums">
                           {formatRM(expressOrder.total_price)}
                         </div>
                       </div>
@@ -573,15 +651,17 @@ export function SellerDashboardView({
                       {expressOrder.status !== 'Completed' && expressOrder.status !== 'Rejected' ? (
                         <button
                           type="button"
-                          onClick={() => onUpdateOrderStatus(expressOrder.id, 'Completed')}
+                          onClick={() => onCompleteSellerHandover(expressOrder.id)}
                           className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95"
                         >
                           <Handshake className="w-4 h-4" aria-hidden="true" />
-                          Hand Over &amp; Complete
+                          {t('handOverCompleteBtn')}
                         </button>
                       ) : (
                         <span className="flex-1 py-2.5 px-4 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl text-center">
-                          Status: {expressOrder.status}
+                          {expressOrder.completed_by === 'buyer'
+                            ? t('completedByBuyerBadge')
+                            : t('completedBySellerBadge')}
                         </span>
                       )}
 
@@ -603,7 +683,7 @@ export function SellerDashboardView({
                         : 'Type or tap a 4-digit PIN for 1-second handover'}
                     </p>
                     <p className="text-xs text-emerald-200/80 mt-1">
-                      Try tapping #4821 or #7392 to verify items &amp; complete pickup immediately.
+                      Try tapping #4821 or #7392 to verify items &amp; mark handed over immediately.
                     </p>
                   </div>
                 )}
@@ -612,26 +692,26 @@ export function SellerDashboardView({
           </section>
 
           {/* 1-Tap Batch Actions & Search/Filter Bar */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={pendingCount === 0}
                 onClick={() => onBatchVerifyAllPending(activeStore.id)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500 text-white rounded-xl transition-all"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl transition-all"
               >
                 <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                Verify All Receipts ({pendingCount})
+                {t('verifyAllBtn')} ({pendingCount})
               </button>
 
               <button
                 type="button"
                 disabled={preparingCount === 0}
                 onClick={() => onBatchMarkAllReady(activeStore.id)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-400 hover:bg-amber-300 disabled:bg-slate-200 disabled:text-slate-500 text-slate-950 rounded-xl transition-all"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-400 hover:bg-amber-300 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 rounded-xl transition-all"
               >
                 <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
-                Drop Ready! Alert All Buyers ({preparingCount})
+                {t('markBatchReadyBtn')} ({preparingCount})
               </button>
             </div>
 
@@ -646,7 +726,7 @@ export function SellerDashboardView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search PIN, buyer, or phone..."
                 aria-label="Filter seller orders"
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
           </div>
@@ -662,8 +742,8 @@ export function SellerDashboardView({
                   onClick={() => setStatusFilter(st)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {st}
@@ -674,7 +754,7 @@ export function SellerDashboardView({
 
           {/* Order Cards */}
           {filteredOrders.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-sm text-slate-500">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
               No orders match this filter.
             </div>
           ) : (
@@ -682,19 +762,19 @@ export function SellerDashboardView({
               {filteredOrders.map((order) => (
                 <article
                   key={order.id}
-                  className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs"
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <span className="px-3 py-1.5 rounded-xl bg-slate-950 text-amber-300 font-mono text-base font-extrabold">
+                      <span className="px-3 py-1.5 rounded-xl bg-slate-950 text-amber-300 font-mono text-base font-extrabold tabular-nums">
                         #{order.pickup_pin}
                       </span>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-display text-base font-extrabold text-slate-900">
+                          <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
                             {order.buyer_name}
                           </h3>
-                          <span className="text-xs font-mono text-slate-500">
+                          <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                             +{order.buyer_phone}
                           </span>
                           <span
@@ -705,31 +785,41 @@ export function SellerDashboardView({
                             {order.status}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          Order #{order.id} · {order.batch_slot} · {order.fulfillment_type} (
-                          {order.fulfillment_detail}) · {formatOrderTimestamp(order.created_at)}
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Order #{order.id} · Queue #{order.queue_number} · {order.pickup_spot} ·{' '}
+                          {order.estimated_pickup_time} · {formatOrderTimestamp(order.created_at)}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Order Total</div>
-                      <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Order Total</div>
+                      <div className="font-mono text-lg font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatRM(order.total_price)}
                       </div>
                     </div>
                   </div>
 
+                  {/* Audit Completion Badge */}
+                  {order.status === 'Completed' && (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      {order.completed_by === 'buyer'
+                        ? t('completedByBuyerBadge')
+                        : t('completedBySellerBadge')}
+                    </div>
+                  )}
+
                   {/* Items & AI Scan Summary */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-4">
                     <div className="space-y-1">
                       {order.items.map((item, idx) => (
-                        <div key={`${item.product_id}-${idx}`} className="text-xs text-slate-800">
+                        <div key={`${item.product_id}-${idx}`} className="text-xs text-slate-800 dark:text-slate-200">
                           <span className="font-bold">
                             {item.qty}x {item.name}
                           </span>
                           {item.custom_note && (
-                            <span className="ml-1.5 text-amber-800 font-semibold">
+                            <span className="ml-1.5 text-amber-800 dark:text-amber-300 font-semibold">
                               — Note: {item.custom_note}
                             </span>
                           )}
@@ -739,28 +829,37 @@ export function SellerDashboardView({
 
                     <div className="flex flex-wrap items-center md:justify-end gap-2">
                       {order.ai_scan_result ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 text-xs font-bold">
+                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                           {order.ai_scan_result.reference_no} ·{' '}
                           {order.ai_scan_result.confidence_score}% Verified
                         </span>
-                      ) : (
+                      ) : activeStore.is_pro_member ? (
                         <button
                           type="button"
                           onClick={() => onOpenReceipt(order, true)}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-slate-900 hover:bg-emerald-700 text-amber-300 rounded-xl transition-colors"
                         >
                           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                          ✨ AI Auto-Verify Receipt
+                          {t('aiAutoVerifyBtn')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onOpenProModal}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/60 rounded-xl"
+                        >
+                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                          Unlock AI OCR (Pro)
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => onOpenReceipt(order, false)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 rounded-xl"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl"
                       >
-                        <Receipt className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                         View Receipt
                       </button>
                     </div>
@@ -775,7 +874,7 @@ export function SellerDashboardView({
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-xl"
                     >
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       Ping Buyer on WhatsApp
@@ -786,7 +885,7 @@ export function SellerDashboardView({
                         <>
                           <button
                             type="button"
-                            onClick={() => onUpdateOrderStatus(order.id, 'Preparing Order')}
+                            onClick={() => onUpdateOrderStatus(order.id, 'Preparing')}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -795,7 +894,7 @@ export function SellerDashboardView({
                           <button
                             type="button"
                             onClick={() => onUpdateOrderStatus(order.id, 'Rejected')}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 border border-rose-200 dark:border-rose-800 rounded-xl"
                           >
                             <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                             Reject
@@ -803,7 +902,7 @@ export function SellerDashboardView({
                         </>
                       )}
 
-                      {order.status === 'Preparing Order' && (
+                      {order.status === 'Preparing' && (
                         <button
                           type="button"
                           onClick={() => onUpdateOrderStatus(order.id, 'Ready for Pickup')}
@@ -817,11 +916,11 @@ export function SellerDashboardView({
                       {order.status === 'Ready for Pickup' && (
                         <button
                           type="button"
-                          onClick={() => onUpdateOrderStatus(order.id, 'Completed')}
+                          onClick={() => onCompleteSellerHandover(order.id)}
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl"
                         >
                           <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
-                          Mark Handed Over
+                          {t('handOverCompleteBtn')}
                         </button>
                       )}
                     </div>
@@ -837,23 +936,25 @@ export function SellerDashboardView({
       {activeTab === 'prep' && (
         <PrepSheetTab
           store={activeStore}
+          storeProducts={storeProducts}
           storeOrders={storeOrders}
           prepCheckedIds={prepCheckedIds}
+          language={language}
           onTogglePrepItem={onTogglePrepItem}
           onNotify={onNotify}
         />
       )}
 
-      {/* TAB 3: DROP CATALOG */}
+      {/* TAB 3: MENU & STOCK */}
       {activeTab === 'products' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg font-extrabold text-slate-900">
-                Drop Catalog &amp; Live Stock Control
+              <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                Menu &amp; Live Stock Control
               </h2>
-              <p className="text-xs text-slate-500">
-                Adjust stock mid-drop or add items in 1 click using Campus Drop Presets.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Adjust stock mid-session or set per-item prep minutes for accurate queue ETAs.
               </p>
             </div>
             <button
@@ -865,7 +966,7 @@ export function SellerDashboardView({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95"
             >
               <PlusCircle className="w-4 h-4" aria-hidden="true" />
-              Add New Campus Drop
+              Add New Menu Item
             </button>
           </div>
 
@@ -873,58 +974,60 @@ export function SellerDashboardView({
             {storeProducts.map((product) => (
               <div
                 key={product.id}
-                className="bg-white border border-slate-200 rounded-3xl overflow-hidden flex flex-col justify-between"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-44 bg-slate-100 relative">
+                  <div className="h-44 bg-slate-100 dark:bg-slate-800 relative">
                     <ProductImage
                       src={product.image_url}
                       alt={product.name}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1">
-                      {product.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="px-2 py-0.5 rounded-full bg-white/95 text-[10px] font-bold text-slate-900"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
+                    {product.tags[0] && (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-white/95 dark:bg-slate-950/90 text-[10px] font-bold text-slate-900 dark:text-white">
+                        {product.tags[0]}
+                      </span>
+                    )}
                   </div>
                   <div className="p-4 space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-sm font-extrabold text-slate-900">
+                      <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
                         {product.name}
                       </h3>
-                      <span className="font-mono text-sm font-bold text-emerald-700 shrink-0">
+                      <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
                         {formatRM(product.price)}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 line-clamp-2">{product.description}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {product.description}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      Prep time: +{product.prep_time_minutes} mins/unit
+                    </p>
                   </div>
                 </div>
 
-                <div className="p-4 border-t border-slate-100 bg-slate-50/70 space-y-3">
+                <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-600">Batch Stock</span>
-                    <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Batch Stock
+                    </span>
+                    <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
                       <button
                         type="button"
                         onClick={() => onChangeProductStock(product.id, -1, 'delta')}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-slate-100"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                         aria-label={`Decrease stock for ${product.name}`}
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="w-8 text-center font-mono text-xs font-extrabold tabular-nums">
+                      <span className="w-8 text-center font-mono text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
                         {product.stock}
                       </span>
                       <button
                         type="button"
                         onClick={() => onChangeProductStock(product.id, 1, 'delta')}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-slate-100"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                         aria-label={`Increase stock for ${product.name}`}
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -939,7 +1042,7 @@ export function SellerDashboardView({
                         setEditingProduct(product);
                         setIsProductModalOpen(true);
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
                     >
                       <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                       Edit
@@ -947,7 +1050,7 @@ export function SellerDashboardView({
                     <button
                       type="button"
                       onClick={() => onDeleteProduct(product.id)}
-                      className="inline-flex items-center justify-center p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl"
+                      className="inline-flex items-center justify-center p-2 text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 border border-rose-200 dark:border-rose-800 rounded-xl"
                       aria-label={`Delete ${product.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -964,40 +1067,77 @@ export function SellerDashboardView({
       {activeTab === 'settings' && (
         <form
           onSubmit={handleSaveSettings}
-          className="bg-white border border-slate-200 rounded-3xl p-6 space-y-5 max-w-3xl"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 max-w-3xl"
         >
           <div>
-            <h2 className="font-display text-lg font-extrabold text-slate-900">
-              Creator Shop &amp; DuitNow Settings
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              Multi-Campus Vendor &amp; Self-Pickup Settings
             </h2>
-            <p className="text-xs text-slate-500">
-              Update drop batches, pickup points, free delivery threshold, or bank details.
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Update campus, pickup spots, base prep time, social channels, or DuitNow bank details.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="set-name" className="block text-xs font-semibold text-slate-700 mb-1">
-                Shop Name
+              <label htmlFor="set-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Vendor Shop Name
               </label>
               <input
                 id="set-name"
                 type="text"
                 value={settingsName}
                 onChange={(e) => setSettingsName(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
 
             <div>
-              <label htmlFor="set-category" className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="set-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                University Campus
+              </label>
+              <select
+                id="set-campus"
+                value={settingsCampus}
+                onChange={(e) => setSettingsCampus(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+              >
+                {MALAYSIAN_UNIVERSITIES.map((uni) => (
+                  <option key={uni} value={uni}>
+                    {uni}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="set-vendor-type" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Vendor Type
+              </label>
+              <select
+                id="set-vendor-type"
+                value={settingsVendorType}
+                onChange={(e) => setSettingsVendorType(e.target.value as VendorType)}
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+              >
+                <option value="Student Merchant">Student Merchant</option>
+                <option value="Campus Partner / Cottage Business">
+                  Campus Partner / Cottage Business
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="set-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Category
               </label>
               <select
                 id="set-category"
                 value={settingsCategory}
                 onChange={(e) => setSettingsCategory(e.target.value as StoreCategory)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -1008,115 +1148,128 @@ export function SellerDashboardView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="set-tagline" className="block text-xs font-semibold text-slate-700 mb-1">
-                Tagline
-              </label>
-              <input
-                id="set-tagline"
-                type="text"
-                value={settingsTagline}
-                onChange={(e) => setSettingsTagline(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="set-ig" className="block text-xs font-semibold text-slate-700 mb-1">
-                Instagram Handle
-              </label>
-              <input
-                id="set-ig"
-                type="text"
-                value={settingsIg}
-                onChange={(e) => setSettingsIg(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-              />
-            </div>
+          <div>
+            <label htmlFor="set-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tagline
+            </label>
+            <input
+              id="set-tagline"
+              type="text"
+              value={settingsTagline}
+              onChange={(e) => setSettingsTagline(e.target.value)}
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+            />
           </div>
 
           <div>
-            <label htmlFor="set-announcement" className="block text-xs font-semibold text-slate-700 mb-1">
-              Drop Announcement Banner
+            <label htmlFor="set-announcement" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Pickup Announcement Banner
             </label>
             <input
               id="set-announcement"
               type="text"
               value={settingsAnnouncement}
               onChange={(e) => setSettingsAnnouncement(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="set-pickups" className="block text-xs font-semibold text-slate-700 mb-1">
-                Self-Pickup Locations (comma-separated)
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label htmlFor="set-pickups" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Self-Pickup Spots (comma-separated)
               </label>
               <input
                 id="set-pickups"
                 type="text"
                 value={settingsPickups}
                 onChange={(e) => setSettingsPickups(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
+
             <div>
-              <label htmlFor="set-batches" className="block text-xs font-semibold text-slate-700 mb-1">
-                Drop Batches (comma-separated)
+              <label htmlFor="set-base-prep" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Base Prep Time (mins)
               </label>
               <input
-                id="set-batches"
-                type="text"
-                value={settingsBatches}
-                onChange={(e) => setSettingsBatches(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                id="set-base-prep"
+                type="number"
+                min="2"
+                max="60"
+                value={settingsBasePrep}
+                onChange={(e) => setSettingsBasePrep(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label htmlFor="set-fee" className="block text-xs font-semibold text-slate-700 mb-1">
-                Dorm Delivery Fee (RM)
+              <label htmlFor="set-ig" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Instagram
               </label>
               <input
-                id="set-fee"
-                type="number"
-                step="0.50"
-                min="0"
-                value={settingsFee}
-                onChange={(e) => setSettingsFee(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl"
-              />
-            </div>
-            <div>
-              <label htmlFor="set-threshold" className="block text-xs font-semibold text-slate-700 mb-1">
-                Free Delivery Above (RM)
-              </label>
-              <input
-                id="set-threshold"
-                type="number"
-                step="1"
-                min="0"
-                value={settingsThreshold}
-                onChange={(e) => setSettingsThreshold(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl"
-              />
-            </div>
-            <div>
-              <label htmlFor="set-bank" className="block text-xs font-semibold text-slate-700 mb-1">
-                Bank Details
-              </label>
-              <input
-                id="set-bank"
+                id="set-ig"
                 type="text"
-                value={settingsBank}
-                onChange={(e) => setSettingsBank(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                value={settingsIg}
+                onChange={(e) => setSettingsIg(e.target.value)}
+                placeholder="@handle"
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
+            <div>
+              <label htmlFor="set-tg" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Telegram
+              </label>
+              <input
+                id="set-tg"
+                type="text"
+                value={settingsTg}
+                onChange={(e) => setSettingsTg(e.target.value)}
+                placeholder="t.me/channel"
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+              />
+            </div>
+            <div>
+              <label htmlFor="set-tt" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                TikTok
+              </label>
+              <input
+                id="set-tt"
+                type="text"
+                value={settingsTiktok}
+                onChange={(e) => setSettingsTiktok(e.target.value)}
+                placeholder="@tiktok"
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+              />
+            </div>
+            <div>
+              <label htmlFor="set-xhs" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Lemon8 / XHS
+              </label>
+              <input
+                id="set-xhs"
+                type="text"
+                value={settingsXhs}
+                onChange={(e) => setSettingsXhs(e.target.value)}
+                placeholder="XHS ID"
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="set-bank" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              DuitNow / Bank Account Details
+            </label>
+            <input
+              id="set-bank"
+              type="text"
+              value={settingsBank}
+              onChange={(e) => setSettingsBank(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+            />
           </div>
 
           <div className="pt-2 flex justify-end">

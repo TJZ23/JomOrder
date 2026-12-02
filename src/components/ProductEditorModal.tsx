@@ -21,6 +21,7 @@ interface ProductEditorModalProps {
     description: string;
     price: number;
     stock: number;
+    prep_time_minutes: number;
     image_url: string;
     tags: string[];
   }) => void;
@@ -33,82 +34,89 @@ interface DropPreset {
   description: string;
   price: string;
   stock: string;
+  prepTime: string;
   tags: string[];
   image_url: string;
 }
 
 const CAMPUS_DROP_PRESETS: DropPreset[] = [
   {
-    label: '🍵 Matcha Latte',
+    label: 'Matcha Latte',
     name: 'Iced Ceremonial Matcha Latte',
     description:
       'Uji ceremonial grade matcha whisked to order with creamy oat milk over crystal ice.',
     price: '7.50',
     stock: '20',
-    tags: ['Best Seller 🔥', 'Iced Cold'],
+    prepTime: '4',
+    tags: ['Best Seller', 'Iced'],
     image_url: MATCHA_LATTE_ARTWORK,
   },
   {
-    label: '🍫 Fudgy Brownie',
-    name: 'Valrhona Sea Salt Brownie Bar',
+    label: 'Karipap Pusing',
+    name: 'Crispy Karipap Pusing (5 pcs)',
     description:
-      'Rich 70% dark chocolate brownie topped with Maldon sea salt flakes. Baked fresh in 7th College.',
+      'Flaky spiral-layered curry puffs filled with spiced potato, chicken & curry leaves.',
+    price: '6.00',
+    stock: '25',
+    prepTime: '4',
+    tags: ['Hot Batch', 'Halal'],
+    image_url: '/src/assets/images/product_karipap_pusing_1796141201413.jpg',
+  },
+  {
+    label: 'Fudgy Brownie',
+    name: 'Valrhona Sea Salt Brownie Slab',
+    description:
+      'Rich 70% dark chocolate brownie topped with Maldon sea salt flakes.',
     price: '6.00',
     stock: '18',
+    prepTime: '3',
     tags: ['Fresh Batch', 'Halal'],
     image_url: BROWNIE_BAR_ARTWORK,
   },
   {
-    label: '👕 Vintage Tee',
+    label: 'Vintage Tee',
     name: '90s Washed Charcoal Vintage Tee',
     description:
       'Curated boxy heavyweight cotton tee in crisp condition. Freshly laundered & steamed.',
     price: '24.00',
     stock: '1',
-    tags: ['One-of-a-kind 👕'],
+    prepTime: '2',
+    tags: ['1-of-1 Thrift'],
     image_url: VINTAGE_TEE_ARTWORK,
   },
   {
-    label: '📚 Exam Notes',
+    label: 'Exam Notes',
     name: 'Calculus & Linear Algebra Past-Year Bundle',
     description:
       'Neat printed & bound exam revision notes with worked tutorial solutions and sticky tabs.',
     price: '15.00',
     stock: '5',
-    tags: ['Exam Ready 📚'],
+    prepTime: '2',
+    tags: ['Exam Ready'],
     image_url: TEXTBOOK_ARTWORK,
   },
   {
-    label: '🔌 Tech Accessory',
-    name: 'Silent Wireless Study Mouse',
-    description:
-      'Whisper-quiet clicks for late-night library study sessions. Tested & includes AA battery.',
-    price: '29.00',
-    stock: '2',
-    tags: ['Like-New 🔋'],
-    image_url: WIRELESS_MOUSE_ARTWORK,
-  },
-  {
-    label: '🥐 Pastry Box',
+    label: 'Pastry Box',
     name: 'Artisan Campus Butter Pastry Box (4 pcs)',
     description:
-      'Golden flaky croissants & pandan danishes baked fresh at 7:00 AM for morning drops.',
+      'Golden flaky croissants & pandan danishes baked fresh at 7:00 AM for self-pickup.',
     price: '14.00',
     stock: '12',
-    tags: ['Limited Drop ⚡', 'Halal'],
+    prepTime: '5',
+    tags: ['Halal', 'Fresh Batch'],
     image_url: PASTRY_BOX_ARTWORK,
   },
 ];
 
 const QUICK_TAG_OPTIONS = [
-  'Best Seller 🔥',
+  'Best Seller',
   'Fresh Batch',
   'Halal',
-  'Limited Drop ⚡',
-  'One-of-a-kind 👕',
-  'Exam Ready 📚',
-  'Like-New 🔋',
-  'Iced Cold',
+  'Hot Batch',
+  '1-of-1 Thrift',
+  'Exam Ready',
+  'Cottage Recipe',
+  'Iced',
 ];
 
 export function ProductEditorModal({
@@ -122,6 +130,7 @@ export function ProductEditorModal({
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('15');
+  const [prepTime, setPrepTime] = useState('4');
   const [imageUrl, setImageUrl] = useState(MATCHA_LATTE_ARTWORK);
   const [tags, setTags] = useState<string[]>(['Fresh Batch']);
   const [error, setError] = useState('');
@@ -133,6 +142,7 @@ export function ProductEditorModal({
       setDescription(editingProduct.description);
       setPrice(editingProduct.price.toFixed(2));
       setStock(String(editingProduct.stock));
+      setPrepTime(String(editingProduct.prep_time_minutes));
       setImageUrl(editingProduct.image_url);
       setTags(editingProduct.tags);
     } else {
@@ -140,6 +150,7 @@ export function ProductEditorModal({
       setDescription('');
       setPrice('');
       setStock('15');
+      setPrepTime('4');
       setImageUrl(MATCHA_LATTE_ARTWORK);
       setTags(['Fresh Batch']);
     }
@@ -162,18 +173,20 @@ export function ProductEditorModal({
     setDescription(preset.description);
     setPrice(preset.price);
     setStock(preset.stock);
+    setPrepTime(preset.prepTime);
     setTags(preset.tags);
     setImageUrl(preset.image_url);
     setError('');
-    onNotify(`Applied "${preset.label}" campus drop preset!`, 'info');
+    onNotify(`Applied "${preset.label}" menu preset!`, 'info');
   };
 
   const handleAiAutoFill = () => {
     const suggestion = suggestProductDetails(name || 'Matcha');
     setDescription(suggestion.description);
     if (!price) setPrice(suggestion.price);
+    setPrepTime(suggestion.prepTime);
     setTags(suggestion.tags);
-    onNotify('AI Auto-Filled description, suggested RM price & tags!', 'info');
+    onNotify('AI Auto-Filled description, RM price & prep minutes!', 'info');
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -200,9 +213,10 @@ export function ProductEditorModal({
 
     const parsedPrice = Number.parseFloat(price);
     const parsedStock = Number.parseInt(stock, 10);
+    const parsedPrep = Number.parseInt(prepTime, 10);
 
     if (!name.trim()) {
-      setError('Please enter a product title.');
+      setError('Please enter a menu item title.');
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
@@ -217,10 +231,11 @@ export function ProductEditorModal({
     onSaveProduct({
       name: name.trim(),
       description:
-        description.trim() || 'Fresh campus drop ready for self-pickup or dorm delivery.',
+        description.trim() || 'Freshly prepared for direct campus self-pickup.',
       price: parsedPrice,
       stock: parsedStock,
-      image_url: imageUrl.trim() || MATCHA_LATTE_ARTWORK,
+      prep_time_minutes: Number.isFinite(parsedPrep) && parsedPrep > 0 ? parsedPrep : 4,
+      image_url: imageUrl.trim() || WIRELESS_MOUSE_ARTWORK,
       tags: tags.length > 0 ? tags : ['Fresh Drop'],
     });
     onClose();
@@ -231,26 +246,26 @@ export function ProductEditorModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={editingProduct ? 'Edit Drop Item' : 'Add New Campus Drop'}
+      aria-label={editingProduct ? 'Edit Menu Item' : 'Add New Menu Item'}
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto"
+        className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
-            <h2 className="font-display text-base font-extrabold text-slate-900">
-              {editingProduct ? 'Edit Drop Item' : 'Add New Campus Drop'}
+            <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+              {editingProduct ? 'Edit Menu Item' : 'Add New Self-Pickup Item'}
             </h2>
-            <p className="text-xs text-slate-500">
-              Use 1-Tap Campus Drop Presets or customize with AI Auto-Fill.
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Use 1-Tap Presets or set prep minutes for dynamic queue ETA calculation.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-label="Close product editor modal"
           >
             <X className="w-5 h-5" />
@@ -259,18 +274,17 @@ export function ProductEditorModal({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {error && (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* 1-Tap Campus Drop Presets */}
           {!editingProduct && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2.5">
-              <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+            <div className="bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 space-y-2.5">
+              <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                1-Tap Campus Drop Presets (Auto-fills title, description, price &amp; artwork)
+                1-Tap Campus Menu Presets
               </div>
               <div className="flex flex-wrap gap-2">
                 {CAMPUS_DROP_PRESETS.map((preset) => (
@@ -278,7 +292,7 @@ export function ProductEditorModal({
                     key={preset.label}
                     type="button"
                     onClick={() => handleApplyPreset(preset)}
-                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-600 hover:text-white border border-emerald-200 text-xs font-semibold text-slate-800 transition-colors shadow-2xs"
+                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-600 hover:text-white border border-emerald-200 dark:border-emerald-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors shadow-2xs"
                   >
                     {preset.label}
                   </button>
@@ -289,14 +303,14 @@ export function ProductEditorModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
             <div className="sm:col-span-4">
-              <div className="h-36 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+              <div className="h-36 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                 <ProductImage
                   src={imageUrl}
-                  alt={name || 'Drop item preview'}
+                  alt={name || 'Item preview'}
                   className="w-full h-full object-cover"
                 />
               </div>
-              <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer">
+              <label className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer">
                 <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
                 Upload Photo
                 <input
@@ -311,13 +325,13 @@ export function ProductEditorModal({
             <div className="sm:col-span-8 space-y-3.5">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="prod-name" className="text-xs font-semibold text-slate-700">
-                    Drop Title
+                  <label htmlFor="prod-name" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Item Title
                   </label>
                   <button
                     type="button"
                     onClick={handleAiAutoFill}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
                     <Wand2 className="w-3 h-3" aria-hidden="true" />
                     AI Auto-Fill Copy
@@ -329,13 +343,13 @@ export function ProductEditorModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g., Iced Ceremonial Matcha Latte"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label htmlFor="prod-price" className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label htmlFor="prod-price" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Price (RM)
                   </label>
                   <input
@@ -346,12 +360,12 @@ export function ProductEditorModal({
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="7.50"
-                    className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prod-stock" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Batch Stock
+                  <label htmlFor="prod-stock" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Stock
                   </label>
                   <input
                     id="prod-stock"
@@ -359,13 +373,27 @@ export function ProductEditorModal({
                     min="0"
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prod-prep" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Prep (mins)
+                  </label>
+                  <input
+                    id="prod-prep"
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={prepTime}
+                    onChange={(e) => setPrepTime(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="prod-image-url" className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="prod-image-url" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Image URL or Preset Artwork
                 </label>
                 <input
@@ -373,15 +401,14 @@ export function ProductEditorModal({
                   type="text"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://... or preset SVG data URI"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <label htmlFor="prod-desc" className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="prod-desc" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Description
             </label>
             <textarea
@@ -390,13 +417,13 @@ export function ProductEditorModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ingredients, condition, size, or pickup instructions..."
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-700 mb-2">
-              Drop Badges &amp; Tags
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              Badge Tag
             </span>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_TAG_OPTIONS.map((tag) => {
@@ -409,7 +436,7 @@ export function ProductEditorModal({
                     className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                       active
                         ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     {tag}
@@ -419,11 +446,11 @@ export function ProductEditorModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               Cancel
             </button>
@@ -431,7 +458,7 @@ export function ProductEditorModal({
               type="submit"
               className="px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95"
             >
-              {editingProduct ? 'Save Changes' : 'Publish Drop Item'}
+              {editingProduct ? 'Save Changes' : 'Publish Item'}
             </button>
           </div>
         </form>
