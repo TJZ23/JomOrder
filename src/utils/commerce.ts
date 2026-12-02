@@ -735,3 +735,66 @@ export function formatOrderTimestamp(iso: string): string {
     hour12: true,
   });
 }
+
+const CAMPUS_PICKUP_SPOTS: Record<string, string[]> = {
+  'Universiti Malaya (UM)': [
+    '7th College Block B Foyer',
+    'UM Central Library Steps',
+    'KK5 Main Gate',
+  ],
+  'Universiti Teknologi MARA (UiTM)': [
+    'UiTM Main Gate Pop-Up Booth',
+    'Kolej Mawar Gazebo',
+    'Perpustakaan Tun Abdul Razak',
+  ],
+  'Universiti Tunku Abdul Rahman (UTAR)': [
+    'UTAR KB Block Lobby',
+    'KA Block Bus Stop Bench',
+    'Sungai Long Main Guardhouse',
+  ],
+  'Sunway University / Monash': [
+    'Sunway University Foyer',
+    'Monash Campus Walk Canopy',
+    'BRT SunU-Monash Walkway',
+  ],
+  "Taylor's University": [
+    "Taylor's Lakeside Commercial Block",
+    'Syopz Mall Atrium Booth',
+    'Lakeside Main Gate',
+  ],
+  'Universiti Sains Malaysia (USM)': [
+    'USM Dewan Tuanku Syed Putra Foyer',
+    'Desasiswa Aman Damai Gate',
+    'USM Padang Kawad Booth',
+  ],
+};
+
+export function getCampusDefaultPickupSpots(campus: string): string[] {
+  const matched = CAMPUS_PICKUP_SPOTS[campus];
+  if (matched && matched.length > 0) return [...matched];
+  return [`${campus} Main Foyer`, `${campus} Student Hub`];
+}
+
+export function isCampusDefaultSpotList(locations: string[]): string | null {
+  const normalized = locations.map((s) => s.trim()).filter(Boolean);
+  if (normalized.length === 0) return null;
+  for (const [campusName, spots] of Object.entries(CAMPUS_PICKUP_SPOTS)) {
+    const allBelongToCampus = normalized.every((loc) => spots.includes(loc));
+    if (allBelongToCampus) {
+      return campusName;
+    }
+  }
+  return null;
+}
+
+export function resolveStorePickupLocations(store: Pick<Store, 'campus' | 'pickup_locations'>): string[] {
+  const cleaned = (store.pickup_locations ?? []).map((s) => s.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    return getCampusDefaultPickupSpots(store.campus);
+  }
+  const matchedOtherCampus = isCampusDefaultSpotList(cleaned);
+  if (matchedOtherCampus && matchedOtherCampus !== store.campus) {
+    return getCampusDefaultPickupSpots(store.campus);
+  }
+  return cleaned;
+}

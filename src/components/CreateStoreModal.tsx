@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
 import type { Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
+import { getCampusDefaultPickupSpots } from '../utils/commerce';
 
 interface CreateStoreModalProps {
   isOpen: boolean;
@@ -40,17 +41,16 @@ export function CreateStoreModal({
   onCreateStore,
   onRequireAuth,
 }: CreateStoreModalProps) {
+  const initialCampus = currentUser?.campus || MALAYSIAN_UNIVERSITIES[0];
   const [storeName, setStoreName] = useState('');
-  const [campus, setCampus] = useState<string>(
-    currentUser?.campus || MALAYSIAN_UNIVERSITIES[0]
-  );
+  const [campus, setCampus] = useState<string>(initialCampus);
   const [vendorType, setVendorType] = useState<VendorType>('Student Merchant');
   const [category, setCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
   const [tagline, setTagline] = useState('');
   const [announcement, setAnnouncement] = useState('');
-  const [pickupLocationsText, setPickupLocationsText] = useState(
-    '7th College Block B Foyer, Central Library Steps'
+  const [pickupLocationsText, setPickupLocationsText] = useState(() =>
+    getCampusDefaultPickupSpots(initialCampus).join(', ')
   );
   const [basePrepMinutes, setBasePrepMinutes] = useState('8');
   const [bankDetails, setBankDetails] = useState('Maybank 164289001122');
@@ -61,7 +61,10 @@ export function CreateStoreModal({
 
   useEffect(() => {
     if (currentUser?.phone) setSellerPhone(currentUser.phone);
-    if (currentUser?.campus) setCampus(currentUser.campus);
+    if (currentUser?.campus) {
+      setCampus(currentUser.campus);
+      setPickupLocationsText(getCampusDefaultPickupSpots(currentUser.campus).join(', '));
+    }
   }, [currentUser]);
 
   useEffect(() => {
@@ -215,7 +218,11 @@ export function CreateStoreModal({
               <select
                 id="create-store-campus"
                 value={campus}
-                onChange={(e) => setCampus(e.target.value)}
+                onChange={(e) => {
+                  const nextCampus = e.target.value;
+                  setCampus(nextCampus);
+                  setPickupLocationsText(getCampusDefaultPickupSpots(nextCampus).join(', '));
+                }}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 {MALAYSIAN_UNIVERSITIES.map((uni) => (

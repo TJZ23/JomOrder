@@ -13,7 +13,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 
   return (
     <div
-      className="fixed bottom-20 md:bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none"
+      className="fixed top-4 left-4 right-4 sm:right-auto z-[60] flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none"
       aria-live="polite"
     >
       {visibleToasts.map((toast) => {
@@ -47,7 +47,11 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-xl transition-all duration-200 ${tone}`}
+            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-xl transition-all duration-300 ease-out ${
+              toast.exiting
+                ? 'opacity-0 -translate-y-2 scale-95'
+                : 'opacity-100 translate-y-0 scale-100'
+            } ${tone}`}
           >
             <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${iconColor}`} aria-hidden="true" />
             <p className="text-sm font-medium flex-1 leading-snug">{toast.text}</p>

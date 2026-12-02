@@ -192,27 +192,27 @@ export function Navbar({
       <header className="sticky top-0 z-40 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Wordmark & Campus Selector */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('marketplace')}
               className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl"
             >
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
                 JO
               </span>
-              <div className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5">
                 <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   {t('brandName')}
                 </span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white">
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white shrink-0">
                   v4.0
                 </span>
-              </div>
+              </span>
             </button>
 
             {/* Campus Selector Dropdown */}
-            <div className="hidden lg:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+            <div className="hidden xl:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 shrink-0">
               <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <label htmlFor="navbar-campus-select" className="sr-only">
                 Select Campus
@@ -226,7 +226,7 @@ export function Navbar({
                     onNavigate('marketplace');
                   }
                 }}
-                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none max-w-[175px]"
+                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none max-w-[165px]"
               >
                 <option value="All" className="bg-white dark:bg-slate-900">
                   {t('allCampuses')}
@@ -241,7 +241,7 @@ export function Navbar({
           </div>
 
           {/* Primary Navigation Links */}
-          <nav className="hidden md:flex items-center gap-1.5" aria-label="Primary Navigation">
+          <nav className="hidden lg:flex items-center gap-1.5 shrink-0" aria-label="Primary Navigation">
             <button
               type="button"
               onClick={() => onNavigate('marketplace')}
@@ -295,7 +295,7 @@ export function Navbar({
           </nav>
 
           {/* Account & Pro Controls */}
-          <div className="hidden md:flex items-center gap-2 shrink-0">
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenProModal}
@@ -309,7 +309,7 @@ export function Navbar({
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-xl">
                   <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[120px] truncate">
+                  <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[110px] truncate">
                     {currentUser.full_name}
                   </span>
                   {currentUser.is_student && (
@@ -339,11 +339,11 @@ export function Navbar({
             )}
           </div>
 
-          {/* Mobile Hamburger Trigger */}
+          {/* Mobile & Tablet Hamburger Trigger */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="lg:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -351,9 +351,9 @@ export function Navbar({
           </button>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile & Tablet Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-2">
+          <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-2">
             <div className="pb-2">
               <label
                 htmlFor="mobile-campus-select"

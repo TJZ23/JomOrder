@@ -31,9 +31,11 @@ import type {
 import {
   adjustProductStock,
   generateAiReceiptReport,
+  getCampusDefaultPickupSpots,
   isMalaysianStudentEmail,
   normalizeMalaysianPhone,
   placeOrderTransition,
+  resolveStorePickupLocations,
   slugifyStoreName,
   updateOrderStatusTransition,
 } from '../utils/commerce';
@@ -103,10 +105,13 @@ export function useJomOrderState() {
 
   const addToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, type, text }]);
+    setToasts((prev) => [...prev, { id, type, text, exiting: false }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
+    }, 2600);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, 3000);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -519,6 +524,14 @@ export function useJomOrderState() {
       telegram_handle?: string;
     }): Store | null => {
       if (!currentUser) return null;
+      const resolvedCampus = input.campus || currentUser.campus || MALAYSIAN_UNIVERSITIES[0];
+      const resolvedPickups = resolveStorePickupLocations({
+        campus: resolvedCampus,
+        pickup_locations:
+          input.pickup_locations.length > 0
+            ? input.pickup_locations
+            : getCampusDefaultPickupSpots(resolvedCampus),
+      });
       const nextId = stores.reduce((maxId, s) => Math.max(maxId, s.id), 0) + 1;
       const newStore: Store = {
         id: nextId,
@@ -527,15 +540,12 @@ export function useJomOrderState() {
         store_name: input.store_name.trim(),
         seller_name: currentUser.full_name,
         seller_phone: normalizeMalaysianPhone(input.seller_phone),
-        campus: input.campus || currentUser.campus || MALAYSIAN_UNIVERSITIES[0],
+        campus: resolvedCampus,
         vendor_type: input.vendor_type,
         category: input.category,
         tagline: input.tagline.trim() || 'Direct campus self-pickup with instant DuitNow QR.',
         announcement: input.announcement.trim(),
-        pickup_locations:
-          input.pickup_locations.length > 0
-            ? input.pickup_locations
-            : ['Campus Main Foyer', 'Student Center Booth'],
+        pickup_locations: resolvedPickups,
         base_prep_time_minutes: Math.max(2, input.base_prep_time_minutes || 6),
         duitnow_qr_url:
           input.duitnow_qr_url || generateDuitNowQrDataUrl(input.store_name, `MY-JOM-${nextId}00`),
@@ -573,7 +583,17 @@ export function useJomOrderState() {
 
   const updateStore = useCallback(
     (storeId: number, patch: Partial<Store>) => {
-      setStores((prev) => prev.map((s) => (s.id === storeId ? { ...s, ...patch } : s)));
+      setStores((prev) =>
+        prev.map((s) => {
+          if (s.id !== storeId) return s;
+          const nextCampus = patch.campus ?? s.campus;
+          const nextLocations = resolveStorePickupLocations({
+            campus: nextCampus,
+            pickup_locations: patch.pickup_locations ?? s.pickup_locations,
+          });
+          return { ...s, ...patch, campus: nextCampus, pickup_locations: nextLocations };
+        })
+      );
       addToast('Vendor shop settings saved.', 'success');
     },
     [setStores, addToast]

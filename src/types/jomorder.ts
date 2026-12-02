@@ -145,4 +145,5 @@ export interface ToastMessage {
   id: string;
   type: 'success' | 'warning' | 'info' | 'error';
   text: string;
+  exiting?: boolean;
 }

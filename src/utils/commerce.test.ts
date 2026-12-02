@@ -320,3 +320,36 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.equal(suggestProductDetails('Karipap Pusing').price, '6.00');
   assert.equal(adjustProductStock(sampleProducts, 102, -5, 'delta')[1].is_available, false);
 });
+
+test('campus pickup spots always default to the seller university and prevent cross-campus defaults', async () => {
+  const { getCampusDefaultPickupSpots, resolveStorePickupLocations } = await import('./commerce');
+  const utarSpots = getCampusDefaultPickupSpots('Universiti Tunku Abdul Rahman (UTAR)');
+  assert.equal(utarSpots[0], 'UTAR KB Block Lobby');
+
+  // Empty locations fall back to seller campus defaults
+  assert.deepEqual(
+    resolveStorePickupLocations({
+      campus: 'Universiti Sains Malaysia (USM)',
+      pickup_locations: [],
+    }),
+    getCampusDefaultPickupSpots('Universiti Sains Malaysia (USM)')
+  );
+
+  // If a UTAR store accidentally had UM default spots, resolve to UTAR spots
+  assert.deepEqual(
+    resolveStorePickupLocations({
+      campus: 'Universiti Tunku Abdul Rahman (UTAR)',
+      pickup_locations: ['7th College Block B Foyer', 'UM Central Library Steps'],
+    }),
+    getCampusDefaultPickupSpots('Universiti Tunku Abdul Rahman (UTAR)')
+  );
+
+  // Custom seller-entered spot for their campus is preserved
+  assert.deepEqual(
+    resolveStorePickupLocations({
+      campus: 'Universiti Malaya (UM)',
+      pickup_locations: ['KK12 Cafe Entrance'],
+    }),
+    ['KK12 Cafe Entrance']
+  );
+});

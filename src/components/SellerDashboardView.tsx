@@ -49,6 +49,8 @@ import {
   formatOrderTimestamp,
   formatRM,
   generateOrdersCsv,
+  getCampusDefaultPickupSpots,
+  resolveStorePickupLocations,
 } from '../utils/commerce';
 import { PrepSheetTab } from './PrepSheetTab';
 import { ProductEditorModal } from './ProductEditorModal';
@@ -173,7 +175,7 @@ export function SellerDashboardView({
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
-    setSettingsPickups(activeStore.pickup_locations.join(', '));
+    setSettingsPickups(resolveStorePickupLocations(activeStore).join(', '));
     setSettingsBasePrep(String(activeStore.base_prep_time_minutes));
     setSettingsBank(activeStore.bank_details);
     setSettingsIg(activeStore.social_links.instagram ?? '');
@@ -1099,7 +1101,11 @@ export function SellerDashboardView({
               <select
                 id="set-campus"
                 value={settingsCampus}
-                onChange={(e) => setSettingsCampus(e.target.value)}
+                onChange={(e) => {
+                  const nextCampus = e.target.value;
+                  setSettingsCampus(nextCampus);
+                  setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
+                }}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               >
                 {MALAYSIAN_UNIVERSITIES.map((uni) => (

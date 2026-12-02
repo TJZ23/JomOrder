@@ -31,6 +31,7 @@ import {
   extractBankAccountNumber,
   formatRM,
   normalizeMalaysianPhone,
+  resolveStorePickupLocations,
 } from '../utils/commerce';
 
 interface CheckoutModalProps {
@@ -71,10 +72,12 @@ export function CheckoutModal({
 }: CheckoutModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
+  const campusPickupLocations = resolveStorePickupLocations(store);
+
   const [buyerName, setBuyerName] = useState(currentUser?.full_name ?? '');
   const [buyerPhone, setBuyerPhone] = useState(currentUser?.phone ?? '');
   const [selectedPickupSpot, setSelectedPickupSpot] = useState(
-    store.pickup_locations[0] ?? 'Campus Pickup Booth'
+    campusPickupLocations[0] ?? 'Campus Pickup Booth'
   );
   const [paymentProofUrl, setPaymentProofUrl] = useState('');
   const [error, setError] = useState('');
@@ -82,9 +85,10 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    const spots = resolveStorePickupLocations(store);
     setBuyerName(currentUser?.full_name ?? '');
     setBuyerPhone(currentUser?.phone ?? '');
-    setSelectedPickupSpot(store.pickup_locations[0] ?? 'Campus Pickup Booth');
+    setSelectedPickupSpot(spots[0] ?? 'Campus Pickup Booth');
     setError('');
   }, [isOpen, currentUser, store]);
 
@@ -380,13 +384,18 @@ export function CheckoutModal({
 
                   {/* Self-Pickup Spot Selector */}
                   <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      2. {t('pickupSpotLabel')} (RM 0.00 Self-Pickup)
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        2. {t('pickupSpotLabel')} (RM 0.00 Self-Pickup)
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                        {store.campus}
+                      </span>
+                    </div>
 
                     <div className="space-y-2">
-                      {store.pickup_locations.map((loc) => {
+                      {campusPickupLocations.map((loc) => {
                         const active = selectedPickupSpot === loc;
                         return (
                           <button
@@ -450,13 +459,13 @@ export function CheckoutModal({
 
                 {/* Right Column: DuitNow QR & Receipt Upload */}
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 text-center space-y-3">
+                  <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-3">
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
                       <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
                       3. DuitNow QR
                     </div>
 
-                    <div className="bg-white rounded-2xl p-2 border border-rose-100 inline-block shadow-xs">
+                    <div className="bg-white rounded-2xl p-2 border border-rose-100 shadow-xs">
                       <img
                         src={store.duitnow_qr_url}
                         alt={`DuitNow QR for ${store.store_name}`}
@@ -468,7 +477,7 @@ export function CheckoutModal({
                       {store.bank_details}
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2 pt-1">
+                    <div className="grid grid-cols-1 gap-2 pt-1 w-full">
                       <button
                         type="button"
                         onClick={handleSaveQr}

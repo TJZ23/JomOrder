@@ -19,6 +19,39 @@ export const MALAYSIAN_UNIVERSITIES = [
   'Universiti Sains Malaysia (USM)',
 ] as const;
 
+export const CAMPUS_DEFAULT_PICKUP_SPOTS: Record<string, string[]> = {
+  'Universiti Malaya (UM)': [
+    '7th College Block B Foyer',
+    'UM Central Library Steps',
+    'KK5 Main Gate',
+  ],
+  'Universiti Teknologi MARA (UiTM)': [
+    'UiTM Main Gate Pop-Up Booth',
+    'Kolej Mawar Gazebo',
+    'Perpustakaan Tun Abdul Razak',
+  ],
+  'Universiti Tunku Abdul Rahman (UTAR)': [
+    'UTAR KB Block Lobby',
+    'KA Block Bus Stop Bench',
+    'Sungai Long Main Guardhouse',
+  ],
+  'Sunway University / Monash': [
+    'Sunway University Foyer',
+    'Monash Campus Walk Canopy',
+    'BRT SunU-Monash Walkway',
+  ],
+  "Taylor's University": [
+    "Taylor's Lakeside Commercial Block",
+    'Syopz Mall Atrium Booth',
+    'Lakeside Main Gate',
+  ],
+  'Universiti Sains Malaysia (USM)': [
+    'USM Dewan Tuanku Syed Putra Foyer',
+    'Desasiswa Aman Damai Gate',
+    'USM Padang Kawad Booth',
+  ],
+};
+
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: 'free',

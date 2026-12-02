@@ -21,6 +21,7 @@ import {
   computeDynamicQueueEta,
   formatOrderTimestamp,
   formatRM,
+  resolveStorePickupLocations,
 } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
 
@@ -182,10 +183,10 @@ export function StorefrontView({
             <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
                 <MapPin className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                {t('pickupSpotsTitle')}
+                {t('pickupSpotsTitle')} · {store.campus}
               </div>
               <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200 font-medium">
-                {store.pickup_locations.map((loc) => (
+                {resolveStorePickupLocations(store).map((loc) => (
                   <li key={loc}>• {loc}</li>
                 ))}
               </ul>
