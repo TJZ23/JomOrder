@@ -695,6 +695,12 @@ export function lookupOrdersByOrderOrPhone(allOrders: Order[], query: string): O
 
 export const lookupOrdersByPinOrPhone = lookupOrdersByOrderOrPhone;
 
+export function findExpressPinOrder(storeOrders: Order[], pinQuery: string): Order | null {
+  const cleanPin = pinQuery.trim().replace(/^#/, '');
+  if (cleanPin.length !== 4) return null;
+  return storeOrders.find((o) => o.pickup_pin === cleanPin) ?? null;
+}
+
 export function suggestProductDetails(productName: string): {
   description: string;
   price: string;

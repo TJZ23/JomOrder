@@ -5,15 +5,19 @@ import {
   BellRing,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Crown,
+  Delete,
   Download,
   Edit3,
   Eye,
   Handshake,
+  KeyRound,
   Lock,
   MessageCircle,
   Minus,
+  MoreHorizontal,
   Package,
   Plus,
   PlusCircle,
@@ -30,7 +34,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getTranslation,
   translateEstimatedPickup,
@@ -55,6 +59,7 @@ import {
   buildWhatsAppUrl,
   computeSellerMetrics,
   filterSellerOrders,
+  findExpressPinOrder,
   formatOrderTimestamp,
   formatRM,
   generateOrdersCsv,
@@ -69,6 +74,7 @@ import { DailySalesModal } from './DailySalesModal';
 import { PrepSheetTab } from './PrepSheetTab';
 import { ProductEditorModal } from './ProductEditorModal';
 import { ProductImage } from './ProductImage';
+import { DropdownMenu } from './ui';
 
 interface SellerDashboardViewProps {
   stores: Store[];
@@ -79,7 +85,6 @@ interface SellerDashboardViewProps {
   prepCheckedIds: Record<string, boolean>;
   campuses?: string[];
   language: Language;
-  autoScanPendingSignal: number;
   onToggleStoreOpen: (storeId: number) => void;
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
   onUpdateOrderStatus: (orderId: number, status: OrderStatus) => void;
@@ -138,7 +143,6 @@ export function SellerDashboardView({
   prepCheckedIds,
   campuses,
   language,
-  autoScanPendingSignal,
   onToggleStoreOpen,
   onUpdateStore,
   onUpdateOrderStatus,
@@ -169,6 +173,10 @@ export function SellerDashboardView({
   const [hoveredChartDay, setHoveredChartDay] = useState<string | null>(null);
   const [dailyModalDay, setDailyModalDay] = useState<string | null>(null);
   const [pendingBatchAction, setPendingBatchAction] = useState<'verify' | 'ready' | null>(null);
+  const [pinPanelOpen, setPinPanelOpen] = useState(false);
+  const [expressPinInput, setExpressPinInput] = useState('');
+
+  const expressPinRef = useRef<HTMLInputElement | null>(null);
 
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
@@ -215,20 +223,6 @@ export function SellerDashboardView({
     return () => window.removeEventListener('keydown', handleKey);
   }, [pendingBatchAction]);
 
-  // Tour 2 signal: open AI Receipt Scanner on pending Order #102
-  useEffect(() => {
-    if (autoScanPendingSignal === 0 || !activeStore) return;
-    setActiveTab('orders');
-    const storeOrders = orders.filter((o) => o.store_id === activeStore.id);
-    const pendingTarget =
-      storeOrders.find((o) => o.id === 102) ??
-      storeOrders.find((o) => o.status === 'Pending Verification') ??
-      storeOrders[0];
-    if (pendingTarget) {
-      onOpenReceipt(pendingTarget, true);
-    }
-  }, [autoScanPendingSignal]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const storeOrders = useMemo(
     () => (activeStore ? orders.filter((o) => o.store_id === activeStore.id) : []),
     [orders, activeStore]
@@ -237,6 +231,19 @@ export function SellerDashboardView({
   const storeProducts = useMemo(
     () => (activeStore ? products.filter((p) => p.store_id === activeStore.id) : []),
     [products, activeStore]
+  );
+
+  const expressOrder = useMemo(
+    () => findExpressPinOrder(storeOrders, expressPinInput),
+    [storeOrders, expressPinInput]
+  );
+
+  const activePickupPins = useMemo(
+    () =>
+      storeOrders
+        .filter((o) => o.status !== 'Completed' && o.status !== 'Rejected')
+        .map((o) => o.pickup_pin),
+    [storeOrders]
   );
 
   const filteredOrders = useMemo(
@@ -276,6 +283,16 @@ export function SellerDashboardView({
     ? weeklyPoints.find((p) => p.day === hoveredChartDay) ?? null
     : null;
   const storeBadge = resolveStoreDisplayedBadge(activeStore, orders);
+
+  const isExpressPaid =
+    expressOrder &&
+    (expressOrder.status === 'Preparing' ||
+      expressOrder.status === 'Ready for Pickup' ||
+      expressOrder.status === 'Completed');
+
+const handleKeypadPress = (digit: string) => {
+    setExpressPinInput((prev) => (prev.length < 4 ? prev + digit : digit));
+  };
 
   const handleExportCsv = () => {
     const csv = generateOrdersCsv(storeOrders);
@@ -366,16 +383,7 @@ export function SellerDashboardView({
                 <Crown className="w-3 h-3" aria-hidden="true" />
                 {t('proActiveBadge')}
               </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenProModal}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold"
-              >
-                <Crown className="w-3 h-3" aria-hidden="true" />
-                {t('upgradeProBtn')}
-              </button>
-            )}
+            ) : null}
             {stores.length > 1 && (
               <select
                 value={activeStore.id}
@@ -414,41 +422,42 @@ export function SellerDashboardView({
             {activeStore.is_open ? t('pickupOpenBtn') : t('shopPaused')}
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenBadgeModal('seller')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/30 rounded-xl whitespace-nowrap"
-          >
-            <Award className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-            {t('badgesBtnLabel')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenShareShop(activeStore)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            {t('launchHubBtn')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onVisitStorefront(activeStore.id)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('previewBtn')}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('exportCsvBtn')}
-          </button>
+          <DropdownMenu
+            trigger={
+              <>
+                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('settingsTitle')}</span>
+              </>
+            }
+            triggerClassName="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors whitespace-nowrap"
+            items={[
+              {
+                label: t('launchHubBtn'),
+                icon: <Share2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />,
+                onClick: () => onOpenShareShop(activeStore),
+              },
+              {
+                label: t('previewBtn'),
+                icon: <Eye className="w-4 h-4 text-slate-500" aria-hidden="true" />,
+                onClick: () => onVisitStorefront(activeStore.id),
+              },
+              {
+                label: t('exportCsvBtn'),
+                icon: <Download className="w-4 h-4 text-slate-500" aria-hidden="true" />,
+                onClick: handleExportCsv,
+              },
+              {
+                label: t('badgesBtnLabel'),
+                icon: <Award className="w-4 h-4 text-amber-500" aria-hidden="true" />,
+                onClick: () => onOpenBadgeModal('seller'),
+              },
+              {
+                label: t('upgradeProBtn'),
+                icon: <Crown className="w-4 h-4 text-amber-500" aria-hidden="true" />,
+                onClick: onOpenProModal,
+              },
+            ]}
+          />
         </div>
       </section>
 
@@ -618,6 +627,195 @@ export function SellerDashboardView({
       {/* TAB 1: QUEUE ORDERS + BATCH ACTIONS + AI SCANNER */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
+          {/* POS Rapid PIN Handover — collapsed by default */}
+          <section className="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white rounded-3xl border border-emerald-700/60 shadow-lg overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setPinPanelOpen((prev) => !prev)}
+              aria-expanded={pinPanelOpen}
+              className="w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left"
+            >
+              <span className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+                {t('expressPinTitle')}
+                <span className="text-emerald-200/70 normal-case font-semibold hidden sm:inline">
+                  · {t('tapPinPrompt')}
+                </span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-emerald-200/80 transition-transform ${pinPanelOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {pinPanelOpen && (
+            <div className="px-5 sm:px-6 pb-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5 space-y-3">
+                <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
+                  <KeyRound className="w-4 h-4" aria-hidden="true" />
+                  {t('expressPinTitle')}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={expressPinRef}
+                    type="text"
+                    maxLength={4}
+                    inputMode="numeric"
+                    value={expressPinInput}
+                    onChange={(e) =>
+                      setExpressPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
+                    placeholder={t('expressPinPlaceholder')}
+                    aria-label={t('expressPinTitle')}
+                    className="flex-1 px-4 py-3 text-lg font-mono font-extrabold tracking-[0.25em] bg-white text-slate-950 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                  {expressPinInput && (
+                    <button
+                      type="button"
+                      onClick={() => setExpressPinInput('')}
+                      className="px-3 py-3 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl"
+                    >
+                      {t('clearInputBtn')}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-6 gap-1.5" aria-label={t('expressPinTitle')}>
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onClick={() => handleKeypadPress(digit)}
+                      className="py-2 rounded-xl bg-white/10 hover:bg-amber-400 hover:text-slate-950 font-mono text-sm font-bold transition-colors"
+                    >
+                      {digit}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setExpressPinInput((prev) => prev.slice(0, -1))}
+                    className="col-span-2 py-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-bold flex items-center justify-center gap-1"
+                    aria-label={t('delKeyLabel')}
+                  >
+                    <Delete className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('delKeyLabel')}
+                  </button>
+                </div>
+
+                {activePickupPins.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] text-emerald-200/80 font-medium">
+                      {t('activePinsLabel')}
+                    </span>
+                    {activePickupPins.map((pin) => (
+                      <button
+                        key={pin}
+                        type="button"
+                        onClick={() => setExpressPinInput(pin)}
+                        className={`px-2.5 py-1 rounded-full font-mono text-xs font-bold transition-colors ${
+                          expressPinInput === pin
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-emerald-800/70 text-emerald-100 hover:bg-emerald-700'
+                        }`}
+                      >
+                        #{pin}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7">
+                {expressOrder ? (
+                  <div className="bg-white text-slate-900 rounded-2xl p-5 space-y-4 shadow-md">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-lg font-extrabold text-slate-950">
+                            {t('pickupPinLabel')} #{expressOrder.pickup_pin}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold ${
+                              isExpressPaid
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {isExpressPaid ? t('paidBadgeText') : t('verifyReceiptBadgeText')}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-xl font-extrabold text-slate-900 mt-1">
+                          {expressOrder.buyer_name}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          {t('queuePrefix')} #{expressOrder.queue_number} · {expressOrder.pickup_spot}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[11px] text-slate-500">{t('totalLabel')}</div>
+                        <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums">
+                          {formatRM(expressOrder.total_price)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+                      {expressOrder.items.map((item, idx) => (
+                        <div key={`${item.product_id}-${idx}`} className="text-sm font-bold text-slate-900">
+                          {item.qty}x {item.name}
+                          {item.custom_note && (
+                            <span className="ml-2 text-xs font-semibold text-amber-700">
+                              ({item.custom_note})
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {expressOrder.status !== 'Completed' && expressOrder.status !== 'Rejected' ? (
+                        <button
+                          type="button"
+                          onClick={() => onCompleteSellerHandover(expressOrder.id)}
+                          className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95"
+                        >
+                          <Handshake className="w-4 h-4" aria-hidden="true" />
+                          {t('handOverCompleteBtn')}
+                        </button>
+                      ) : (
+                        <span className="flex-1 py-2.5 px-4 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl text-center">
+                          {expressOrder.completed_by === 'buyer'
+                            ? t('completedByBuyerBadge')
+                            : t('completedBySellerBadge')}
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenReceipt(expressOrder, false)}
+                        className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl"
+                      >
+                        {t('inspectReceiptShort')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-full min-h-[180px] rounded-2xl border border-emerald-700/60 bg-emerald-950/50 p-6 flex flex-col items-center justify-center text-center">
+                    <KeyRound className="w-8 h-8 text-amber-300/70 mb-2" aria-hidden="true" />
+                    <p className="text-sm font-bold text-white">
+                      {expressPinInput.length === 4
+                        ? `${t('noPinFoundPrefix')} #${expressPinInput}`
+                        : t('tapPinPrompt')}
+                    </p>
+                    <p className="text-xs text-emerald-200/80 mt-1">{t('tapPinSubPrompt')}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+            )}
+          </section>
+
           {/* 1-Tap Batch Actions & Search/Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -773,16 +971,7 @@ export function SellerDashboardView({
                           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                           {t('aiAutoVerifyBtn')}
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={onOpenProModal}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/60 rounded-xl"
-                        >
-                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                          {t('unlockAiOcrBtn')}
-                        </button>
-                      )}
+                      ) : null}
 
                       <button
                         type="button"
@@ -1013,21 +1202,11 @@ export function SellerDashboardView({
           onSubmit={handleSaveSettings}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 max-w-3xl"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {t('settingsTitle')}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t('settingsDesc')}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenBadgeModal('seller')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/30 rounded-xl"
-            >
-              <Award className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-              {t('badgesBtnLabel')}
-            </button>
+          <div>
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              {t('settingsTitle')}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('settingsDesc')}</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
