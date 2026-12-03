@@ -27,11 +27,11 @@ import {
   formatRM,
   generateAiReceiptReport,
   generateOrdersCsv,
+  generatePickupPin,
   getAllCampuses,
   getCampusShortName,
   getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
-  getUniversitySector,
   isMalaysianStudentEmail,
   lookupOrdersByOrderOrPhone,
   placeOrderTransition,
@@ -41,12 +41,6 @@ import {
   suggestProductDetails,
   updateOrderStatusTransition,
 } from './commerce';
-import {
-  deriveUniversityShortName,
-  detectMalaysianUniversityAndSector,
-  matchExistingCampusName,
-  recommendMalaysianUniversities,
-} from './universityLookup';
 import type { Order, Product, Store, UserProfile } from '../types/jomorder';
 
 const sampleStore: Store = {
@@ -153,6 +147,7 @@ test('computeDynamicQueueEta adds remaining active queue prep time and new order
   const existingOrders: Order[] = [
     {
       id: 101,
+      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -170,6 +165,7 @@ test('computeDynamicQueueEta adds remaining active queue prep time and new order
     },
     {
       id: 102,
+      pickup_pin: '8823',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'guest',
@@ -301,6 +297,7 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   const orders: Order[] = [
     {
       id: 101,
+      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -344,6 +341,7 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.equal(computeSellerMetrics(1, orders, sampleProducts).totalRevenue, 15.0);
   assert.equal(extractBankAccountNumber(sampleStore.bank_details), '164289001122');
   assert.equal(buildWhatsAppUrl('0123456789', 'Hi'), 'https://wa.me/60123456789?text=Hi');
+  assert.match(generatePickupPin(orders), /^\d{4}$/);
   assert.equal(suggestProductDetails('Karipap Pusing').price, '6.00');
   assert.equal(adjustProductStock(sampleProducts, 102, -5, 'delta')[1].is_available, false);
 });
@@ -394,6 +392,7 @@ test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors,
   const orders: Order[] = [
     {
       id: 101,
+      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -429,6 +428,7 @@ test('achievement title badges unlock based on order/RM milestones and respect s
   const buyerOrders: Order[] = [
     {
       id: 101,
+      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -489,6 +489,7 @@ test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live or
   // 2026-12-01 is Tuesday ('Tue')
   const liveTueOrder: Order = {
     id: 101,
+    pickup_pin: '4821',
     store_id: 1,
     store_name: sampleStore.store_name,
     buyer_id: 'user-ali',
@@ -634,66 +635,4 @@ test('all order statuses can return back to their previous status with proper st
   });
   assert.equal(restoredFromReject.updatedOrder?.status, 'Pending Verification');
   assert.equal(restoredFromReject.products.find((p) => p.id === 102)!.stock, 3);
-});
-
-test('university verification helpers distinguish Malaysian public/private universities and match aliases', () => {
-  assert.equal(getUniversitySector('Universiti Malaya (UM)'), 'public');
-  assert.equal(getUniversitySector("Taylor's University"), 'private');
-  assert.equal(
-    getUniversitySector('Asia Pacific University of Technology & Innovation (APU)', [
-      {
-        name: 'Asia Pacific University of Technology & Innovation (APU)',
-        short_name: 'APU',
-        sector: 'private',
-        logo_url: 'data:image/png;base64,abc',
-        pickup_spots: ['APU Atrium'],
-        added_at: '2026-12-03T10:00:00Z',
-      },
-    ]),
-    'private'
-  );
-
-  assert.equal(
-    matchExistingCampusName('ukm', ['Universiti Malaya (UM)', 'Universiti Kebangsaan Malaysia (UKM)']),
-    'Universiti Kebangsaan Malaysia (UKM)'
-  );
-  assert.equal(deriveUniversityShortName('Universiti Malaysia Sarawak (UNIMAS)'), 'UNIMAS');
-
-  const unimas = detectMalaysianUniversityAndSector(
-    'Universiti Malaysia Sarawak',
-    'Universiti Malaysia Sarawak (UNIMAS) is a public university in Kota Samarahan, Sarawak, Malaysia.'
-  );
-  assert.equal(unimas.isMalaysianUni, true);
-  assert.equal(unimas.sector, 'public');
-
-  const harvard = detectMalaysianUniversityAndSector(
-    'Harvard University',
-    'Harvard University is a private Ivy League research university in Cambridge, Massachusetts, United States.'
-  );
-  assert.equal(harvard.isMalaysianUni, false);
-
-  // Fuzzy & multilingual university recommendations
-  const uniklRecs = recommendMalaysianUniversities('unikl', []);
-  assert.equal(uniklRecs[0]?.shortName, 'UniKL');
-
-  const uniklTypoRecs = recommendMalaysianUniversities('unilk', []);
-  assert.ok(uniklTypoRecs.some((r) => r.shortName === 'UniKL'));
-
-  const southernRecs = recommendMalaysianUniversities('南方', []);
-  assert.equal(southernRecs[0]?.officialName, 'Southern University College (SUC)');
-  assert.equal(southernRecs[0]?.sector, 'private');
-
-  // Already-existing universities are excluded from recommendations & sample matching
-  const excludedRecs = recommendMalaysianUniversities('unikl', ['Universiti Kuala Lumpur (UniKL)']);
-  assert.equal(excludedRecs.some((r) => r.shortName === 'UniKL'), false);
-  assert.equal(
-    matchExistingCampusName('INTI', ['INTI International University']),
-    'INTI International University'
-  );
-  assert.equal(
-    recommendMalaysianUniversities('INTI', ['INTI International University']).some(
-      (r) => r.shortName === 'INTI'
-    ),
-    false
-  );
 });

@@ -2,19 +2,6 @@ export type Language = 'en' | 'bm' | 'zh';
 export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
 export type VendorType = 'Student Merchant' | 'Campus Partner / Cottage Business';
-export type UniversitySector = 'public' | 'private';
-
-export interface CustomUniversity {
-  name: string;
-  short_name: string;
-  sector: UniversitySector;
-  logo_url: string;
-  pickup_spots: string[];
-  source_url?: string;
-  summary?: string;
-  added_at: string;
-}
-
 export type CompletedBy = 'buyer' | 'seller' | null;
 
 export type StoreCategory =
@@ -59,6 +46,7 @@ export interface CampusLeaderboardEntry {
 
 export interface DailyBreakdownOrderEntry {
   id: number;
+  pickup_pin: string;
   buyer_name: string;
   buyer_phone: string;
   pickup_spot: string;
@@ -161,6 +149,7 @@ export interface AIReceiptScanResult {
 
 export interface Order {
   id: number;
+  pickup_pin: string;
   store_id: number;
   store_name: string;
   buyer_id: string;
