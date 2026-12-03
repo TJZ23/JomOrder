@@ -1,8 +1,8 @@
 import {
   ArrowLeft,
   BadgeCheck,
-  Building2,
   Camera,
+  ChevronDown,
   Clock,
   Crown,
   MapPin,
@@ -10,10 +10,10 @@ import {
   Phone,
   Plus,
   Share2,
-  ShoppingBag,
   Sparkles,
   Star,
 } from 'lucide-react';
+import { useState } from 'react';
 import { getTranslation, translateProductTag, translateVendorType } from '../data/i18n';
 import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store } from '../types/jomorder';
 import {
@@ -26,6 +26,7 @@ import {
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { ProductImage } from './ProductImage';
+import { Button } from './ui';
 
 interface StorefrontViewProps {
   store: Store;
@@ -56,6 +57,7 @@ export function StorefrontView({
   onOpenCheckout,
   onOpenShareShop,
 }: StorefrontViewProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
   const storeProducts = products.filter((p) => p.store_id === store.id);
@@ -96,137 +98,120 @@ export function StorefrontView({
         <button
           type="button"
           onClick={onOpenShareShop}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 border border-emerald-200 dark:border-emerald-700 rounded-xl transition-all active:scale-95"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-2xl transition-colors"
         >
           <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
           {t('launchHubBtn')}
         </button>
       </div>
 
-      {/* Store Self-Pickup Bento Banner */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
-          <div className="space-y-3 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400">
-                <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
-                {store.campus}
+      {/* Store hero banner */}
+      <section className="relative overflow-hidden rounded-3xl">
+        <div className="absolute inset-0 grad-brand" aria-hidden="true" />
+        <div className="relative p-6 sm:p-8 text-white">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-50">
+            <span>{store.campus}</span>
+            <span aria-hidden="true" className="opacity-50">·</span>
+            <span>{translateVendorType(language, store.vendor_type)}</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-bold ${
+                store.is_open ? 'bg-white/20 text-white' : 'bg-rose-500/80 text-white'
+              }`}
+            >
+              {store.is_open ? t('statusSelfPickupOpen') : t('shopPaused')}
+            </span>
+            {avgRating && (
+              <span className="inline-flex items-center gap-1 font-bold text-amber-200">
+                <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
+                {avgRating} ({storeReviews.length})
               </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                ·
-              </span>
-              <span className="font-semibold text-slate-600 dark:text-slate-300">
-                {translateVendorType(language, store.vendor_type)}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                ·
-              </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-lg font-bold ${
-                  store.is_open
-                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300'
-                }`}
-              >
-                {store.is_open ? t('statusSelfPickupOpen') : t('shopPaused')}
-              </span>
-              {store.is_pro_member && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-bold">
-                  <Crown className="w-3 h-3" aria-hidden="true" />
-                  {t('proVerifiedLabel')}
-                </span>
-              )}
-              {avgRating && (
-                <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />
-                  {avgRating} ({storeReviews.length})
-                </span>
-              )}
-            </div>
-
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-                  {store.store_name}
-                </h1>
-                {storeBadge && <BadgeChip badge={storeBadge} language={language} />}
-              </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{store.tagline}</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
-                <BadgeCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                {store.seller_name}
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-mono">
-                <Phone className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />+{store.seller_phone}
-              </span>
-            </div>
-
-            <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-3.5 text-xs text-amber-950 dark:text-amber-200 font-medium">
-              {store.announcement}
-            </div>
+            )}
           </div>
 
-          {/* Right Panel: Strict Self-Pickup Info & Live Dynamic Queue ETA */}
-          <div className="lg:w-80 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3 shrink-0">
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
-                <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                {t('liveDynamicEtaTitle')}
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-600 text-white text-xs space-y-0.5">
-                <div className="font-extrabold font-mono text-sm">
-                  {queueEta.readyAtFormatted} (~{queueEta.totalWaitMinutes} {t('minsFull')})
-                </div>
-                <div className="text-emerald-100 text-[11px]">
-                  {t('queuePrefix')} #{queueEta.queueNumber} — {queueEta.activeQueueCount}{' '}
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
+              {store.store_name}
+            </h1>
+            {store.is_pro_member && (
+              <Crown className="w-5 h-5 text-amber-300" aria-label={t('proVerifiedLabel')} />
+            )}
+            {storeBadge && <BadgeChip badge={storeBadge} language={language} />}
+          </div>
+          <p className="text-sm text-emerald-50/90 mt-1.5">{store.tagline}</p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-emerald-50/90">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+              <BadgeCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />
+              {store.seller_name}
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-mono">
+              <Phone className="w-3.5 h-3.5" aria-hidden="true" />+{store.seller_phone}
+            </span>
+          </div>
+
+          {/* Collapsible pickup/queue info */}
+          <div className="mt-4 rounded-2xl bg-slate-950/25 border border-white/15 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setInfoOpen((prev) => !prev)}
+              aria-expanded={infoOpen}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left"
+            >
+              <span className="inline-flex items-center gap-2 text-xs font-bold">
+                <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                {t('liveDynamicEtaTitle')}: {queueEta.readyAtFormatted} (~
+                {queueEta.totalWaitMinutes} {t('minsFull')}) · {t('queuePrefix')} #
+                {queueEta.queueNumber}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 opacity-80 transition-transform ${infoOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {infoOpen && (
+              <div className="px-4 pb-4 space-y-3 text-xs">
+                <p className="text-emerald-100/85">
+                  {queueEta.activeQueueCount}{' '}
                   {queueEta.activeQueueCount === 1 ? t('orderSingular') : t('ordersPlural')}{' '}
                   {t('currentlyPreppingSuffix')}
+                </p>
+
+                {store.announcement && (
+                  <div className="rounded-xl bg-amber-400/15 border border-amber-300/30 px-3.5 py-2.5 text-amber-100 font-medium">
+                    {store.announcement}
+                  </div>
+                )}
+
+                <div>
+                  <div className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-emerald-100/75 mb-1">
+                    <MapPin className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                    {t('pickupSpotsTitle')}
+                  </div>
+                  <ul className="space-y-0.5 text-emerald-50 font-medium">
+                    {resolveStorePickupLocations(store).map((loc) => (
+                      <li key={loc}>• {loc}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-emerald-100/90">
+                  <span>{t('basePrepLabel')}</span>
+                  <span className="font-bold font-mono tabular-nums">
+                    {store.base_prep_time_minutes} {t('minsFull')} · {t('zeroFeeSuffix')}
+                  </span>
                 </div>
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
-                <MapPin className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                {t('pickupSpotsTitle')} · {store.campus}
-              </div>
-              <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200 font-medium">
-                {resolveStorePickupLocations(store).map((loc) => (
-                  <li key={loc}>• {loc}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-              <span className="text-slate-600 dark:text-slate-400">{t('basePrepLabel')}</span>
-              <span className="font-bold font-mono text-slate-900 dark:text-white tabular-nums">
-                {store.base_prep_time_minutes} {t('minsFull')} · {t('zeroFeeSuffix')}
-              </span>
-            </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Menu Grid */}
+      {/* Menu grid */}
       <section className="mt-8">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-            {t('selfPickupMenuTitle')} ({storeProducts.length})
-          </h2>
-          {summary.total_items > 0 && (
-            <button
-              type="button"
-              onClick={onOpenCartDrawer}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-700 rounded-xl"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('openBag')} ({summary.total_items})
-            </button>
-          )}
-        </div>
+        <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white mb-4">
+          {t('selfPickupMenuTitle')} ({storeProducts.length})
+        </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {storeProducts.map((product) => {
@@ -287,9 +272,7 @@ export function StorefrontView({
                     >
                       {soldOut ? t('outOfStock') : `${product.stock} ${t('leftInStockSuffix')}`}
                     </span>
-                    <span className="text-slate-400 mx-1.5" aria-hidden="true">
-                      ·
-                    </span>
+                    <span className="text-slate-400 mx-1.5" aria-hidden="true">·</span>
                     <span className="text-slate-500 dark:text-slate-400 font-mono">
                       +{product.prep_time_minutes}{t('minsShort')}
                     </span>
@@ -308,14 +291,10 @@ export function StorefrontView({
                       {t('soldOut')}
                     </button>
                   ) : qtyInCart === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onSetCartQty(product.id, 1)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-                    >
+                    <Button size="sm" onClick={() => onSetCartQty(product.id, 1)}>
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('addToBag')}
-                    </button>
+                    </Button>
                   ) : (
                     <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-xl p-1 shadow-xs">
                       <button
@@ -347,7 +326,7 @@ export function StorefrontView({
         </div>
       </section>
 
-      {/* Pickup Photo Reviews Wall */}
+      {/* Reviews wall */}
       <section className="mt-12">
         <div className="flex items-center gap-2 mb-4">
           <Camera className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -398,23 +377,24 @@ export function StorefrontView({
         )}
       </section>
 
-      {/* Sticky Bottom Self-Pickup Bag Bar */}
+      {/* Sticky bag bar (single cart entry point) */}
       {summary.total_items > 0 && (
         <div className="fixed bottom-16 md:bottom-5 inset-x-4 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-2xl bg-slate-950 text-white rounded-2xl p-3.5 sm:px-5 shadow-2xl border border-emerald-500/40 flex items-center justify-between gap-3">
+          <div className="pointer-events-auto w-full max-w-2xl bg-slate-950 text-white rounded-3xl p-3.5 sm:px-5 shadow-2xl border border-emerald-500/40 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={onOpenCartDrawer}
               className="flex items-center gap-3 text-left min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center font-mono font-extrabold text-sm shrink-0 tabular-nums">
+              <div className="w-10 h-10 rounded-2xl grad-brand flex items-center justify-center font-mono font-extrabold text-sm shrink-0 tabular-nums">
                 {summary.total_items}
               </div>
               <div className="min-w-0">
                 <div className="text-xs text-emerald-300 font-semibold flex items-center gap-1 truncate">
                   <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>
-                    {t('queuePrefix')} #{queueEta.queueNumber} · {t('estShort')} {queueEta.readyAtFormatted} (~{queueEta.totalWaitMinutes} {t('minsFull')})
+                    {t('queuePrefix')} #{queueEta.queueNumber} · {t('estShort')}{' '}
+                    {queueEta.readyAtFormatted} (~{queueEta.totalWaitMinutes} {t('minsFull')})
                   </span>
                 </div>
                 <div className="text-sm font-bold font-mono tabular-nums truncate">
@@ -423,22 +403,9 @@ export function StorefrontView({
               </div>
             </button>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenCartDrawer}
-                className="hidden sm:inline-flex px-3.5 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-xl whitespace-nowrap"
-              >
-                {t('openBag')}
-              </button>
-              <button
-                type="button"
-                onClick={onOpenCheckout}
-                className="px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-              >
-                {t('checkoutBtn')}
-              </button>
-            </div>
+            <Button variant="accent" size="sm" onClick={onOpenCheckout}>
+              {t('checkoutBtn')}
+            </Button>
           </div>
         </div>
       )}

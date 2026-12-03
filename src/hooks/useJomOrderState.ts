@@ -15,6 +15,7 @@ import type {
   CartMap,
   CartNotesMap,
   CompletedBy,
+  CustomUniversity,
   Language,
   Order,
   OrderItem,
@@ -58,6 +59,7 @@ const STORAGE_KEYS = {
   language: 'jomorder_mc_language',
   theme: 'jomorder_mc_theme',
   selectedCampus: 'jomorder_mc_selected_campus',
+  customUniversities: 'jomorder_mc_custom_universities',
 };
 
 export function useJomOrderState() {
@@ -91,6 +93,10 @@ export function useJomOrderState() {
   const [selectedCampus, setSelectedCampus] = useLocalStorage<string>(
     STORAGE_KEYS.selectedCampus,
     'All'
+  );
+  const [customUniversities, setCustomUniversities] = useLocalStorage<CustomUniversity[]>(
+    STORAGE_KEYS.customUniversities,
+    []
   );
 
   const [activePage, setActivePage] = useState<ActivePage>('marketplace');
@@ -132,8 +138,13 @@ export function useJomOrderState() {
   );
 
   const availableCampuses = useMemo(
-    () => getAllCampuses(stores, MALAYSIAN_UNIVERSITIES, users),
-    [stores, users]
+    () =>
+      getAllCampuses(
+        stores,
+        [...MALAYSIAN_UNIVERSITIES, ...customUniversities.map((u) => u.name)],
+        users
+      ),
+    [stores, users, customUniversities]
   );
 
   const activeSellerStore = useMemo(() => {
@@ -568,7 +579,7 @@ export function useJomOrderState() {
         pickup_locations:
           input.pickup_locations.length > 0
             ? input.pickup_locations
-            : getCampusDefaultPickupSpots(resolvedCampus),
+            : getCampusDefaultPickupSpots(resolvedCampus, customUniversities),
       });
       const nextId = stores.reduce((maxId, s) => Math.max(maxId, s.id), 0) + 1;
       const newStore: Store = {
@@ -619,7 +630,40 @@ export function useJomOrderState() {
       );
       return newStore;
     },
-    [currentUser, stores, language, setStores, setUsers, addToast]
+    [currentUser, stores, customUniversities, language, setStores, setUsers, addToast]
+  );
+
+  const publishCustomUniversity = useCallback(
+    (input: Omit<CustomUniversity, 'added_at'>) => {
+      const cleanName = input.name.trim();
+      if (!cleanName) return;
+      const alreadyPreset = MALAYSIAN_UNIVERSITIES.some(
+        (u) => u.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (alreadyPreset) {
+        setSelectedCampus(cleanName);
+        return;
+      }
+
+      setCustomUniversities((prev) => {
+        const exists = prev.some((u) => u.name.toLowerCase() === cleanName.toLowerCase());
+        if (exists) return prev;
+        return [
+          ...prev,
+          {
+            ...input,
+            name: cleanName,
+            added_at: new Date().toISOString(),
+          },
+        ];
+      });
+      setSelectedCampus(cleanName);
+      addToast(
+        `${getTranslation(language, 'toastUniversityPublishedPrefix')} ${cleanName}!`,
+        'success'
+      );
+    },
+    [language, setCustomUniversities, setSelectedCampus, addToast]
   );
 
   const updateStore = useCallback(
@@ -811,6 +855,7 @@ export function useJomOrderState() {
     setCartNotesByStore({});
     setPrepCheckedIds({});
     setGuestOrderIds([]);
+    setCustomUniversities([]);
     setSelectedCampus('All');
     setActivePage('marketplace');
     addToast(getTranslation(language, 'toastDemoRestored'), 'info');
@@ -826,6 +871,7 @@ export function useJomOrderState() {
     setCartNotesByStore,
     setPrepCheckedIds,
     setGuestOrderIds,
+    setCustomUniversities,
     setSelectedCampus,
     addToast,
   ]);
@@ -853,6 +899,8 @@ export function useJomOrderState() {
     toggleTheme,
     selectedCampus,
     setSelectedCampus,
+    customUniversities,
+    publishCustomUniversity,
     availableCampuses,
     toasts,
     dismissToast,
