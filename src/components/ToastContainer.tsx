@@ -19,12 +19,12 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
       {visibleToasts.map((toast) => {
         const tone =
           toast.type === 'error'
-            ? 'bg-white dark:bg-slate-900 border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-100 shadow-rose-900/10'
+            ? 'bg-white/50 dark:bg-slate-900/50 backdrop-blur-md border-rose-300/80 dark:border-rose-700/80 text-rose-950 dark:text-rose-100 shadow-rose-900/10'
             : toast.type === 'warning'
-              ? 'bg-amber-50 dark:bg-slate-900 border-amber-300 dark:border-amber-600 text-amber-950 dark:text-amber-100 shadow-amber-900/10'
+              ? 'bg-amber-50/50 dark:bg-slate-900/50 backdrop-blur-md border-amber-300/80 dark:border-amber-600/80 text-amber-950 dark:text-amber-100 shadow-amber-900/10'
               : toast.type === 'info'
-                ? 'bg-emerald-950 border-emerald-700 text-white shadow-emerald-950/20'
-                : 'bg-white dark:bg-slate-900 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100 shadow-emerald-900/10';
+                ? 'bg-emerald-50/50 dark:bg-emerald-950/50 backdrop-blur-md border-emerald-300/80 dark:border-emerald-700/80 text-emerald-950 dark:text-emerald-100 shadow-emerald-950/15'
+                : 'bg-white/50 dark:bg-slate-900/50 backdrop-blur-md border-emerald-300/80 dark:border-emerald-700/80 text-emerald-950 dark:text-emerald-100 shadow-emerald-900/10';
 
         const Icon =
           toast.type === 'error'
@@ -41,7 +41,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             : toast.type === 'warning'
               ? 'text-amber-600 dark:text-amber-400'
               : toast.type === 'info'
-                ? 'text-emerald-300'
+                ? 'text-emerald-600 dark:text-emerald-300'
                 : 'text-emerald-600 dark:text-emerald-400';
 
         return (
@@ -60,7 +60,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
               onClick={() => onDismiss(toast.id)}
               className={`p-0.5 rounded-md transition-colors ${
                 toast.type === 'info'
-                  ? 'text-emerald-300 hover:text-white'
+                  ? 'text-slate-500 hover:text-slate-800 dark:text-emerald-300 dark:hover:text-white'
                   : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'
               }`}
               aria-label="Dismiss notification"

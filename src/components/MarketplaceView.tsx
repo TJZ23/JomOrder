@@ -13,26 +13,49 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import iiumLogo from '../assets/images/logos/iium.svg';
+import mmuLogo from '../assets/images/logos/mmu.png';
+import monashLogo from '../assets/images/logos/monash.svg';
 import sunwayLogo from '../assets/images/logos/sunway.png';
+import tarumtLogo from '../assets/images/logos/tarumt.png';
 import taylorsLogo from '../assets/images/logos/taylors.svg';
+import ucsiLogo from '../assets/images/logos/ucsi.png';
+import ukmLogo from '../assets/images/logos/ukm.png';
 import umLogo from '../assets/images/logos/um.png';
+import umsLogo from '../assets/images/logos/ums.png';
+import upmLogo from '../assets/images/logos/upm.png';
+import upsiLogo from '../assets/images/logos/upsi.jpg';
 import usmLogo from '../assets/images/logos/usm.svg';
+import utmLogo from '../assets/images/logos/utm.png';
+import utpLogo from '../assets/images/logos/utp.png';
 import uitmLogo from '../assets/images/logos/uitm.svg';
 import utarLogo from '../assets/images/logos/utar.png';
+import uumLogo from '../assets/images/logos/uum.jpg';
+import xmumLogo from '../assets/images/logos/xmum.svg';
 import {
   getTranslation,
   translateStoreCategory,
   translateVendorType,
   translateWeekday,
 } from '../data/i18n';
-import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import type { Language, Order, Product, Store, StoreCategory, VendorType } from '../types/jomorder';
+import { MALAYSIAN_UNIVERSITIES, UNIVERSITY_SECTOR_MAP } from '../data/seedData';
+import type {
+  CustomUniversity,
+  Language,
+  Order,
+  Product,
+  Store,
+  StoreCategory,
+  UniversitySector,
+  VendorType,
+} from '../types/jomorder';
 import {
   aggregateWeeklySales,
   computeCampusLeaderboard,
   filterStores,
   formatRM,
   getAllCampuses,
+  getUniversitySector,
 } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
 import { Button, Card } from './ui';
@@ -41,11 +64,13 @@ interface MarketplaceViewProps {
   stores: Store[];
   products: Product[];
   orders: Order[];
+  customUniversities: CustomUniversity[];
   language: Language;
   selectedCampus: string;
   onSelectCampus: (campus: string) => void;
   onVisitStore: (storeId: number) => void;
   onOpenCreateStore: () => void;
+  onOpenRequestUniversity: () => void;
 }
 
 const CATEGORY_FILTERS: Array<StoreCategory | 'All'> = [
@@ -62,49 +87,113 @@ const VENDOR_TYPE_FILTERS: Array<VendorType | 'All'> = [
   'Campus Partner / Cottage Business',
 ];
 
-/** Real university logo assets, keyed by campus name from seedData. */
+/** Real official university logo assets, keyed by campus name from seedData. */
 const CAMPUS_LOGOS: Record<string, string> = {
   'Universiti Malaya (UM)': umLogo,
   'Universiti Teknologi MARA (UiTM)': uitmLogo,
-  'Universiti Tunku Abdul Rahman (UTAR)': utarLogo,
-  'Sunway University / Monash': sunwayLogo,
-  "Taylor's University": taylorsLogo,
   'Universiti Sains Malaysia (USM)': usmLogo,
+  'Universiti Kebangsaan Malaysia (UKM)': ukmLogo,
+  'Universiti Putra Malaysia (UPM)': upmLogo,
+  'Universiti Teknologi Malaysia (UTM)': utmLogo,
+  'Universiti Utara Malaysia (UUM)': uumLogo,
+  'International Islamic University Malaysia (IIUM)': iiumLogo,
+  'Universiti Malaysia Sabah (UMS)': umsLogo,
+  'Universiti Pendidikan Sultan Idris (UPSI)': upsiLogo,
+  'Universiti Tunku Abdul Rahman (UTAR)': utarLogo,
+  'Sunway University': sunwayLogo,
+  'Monash University Malaysia': monashLogo,
+  "Taylor's University": taylorsLogo,
+  'Multimedia University (MMU)': mmuLogo,
+  'Tunku Abdul Rahman University (TAR UMT)': tarumtLogo,
+  'UCSI University': ucsiLogo,
+  'Universiti Teknologi PETRONAS (UTP)': utpLogo,
+  'Xiamen University Malaysia (XMUM)': xmumLogo,
 };
+
+const PUBLIC_UNIVERSITIES = MALAYSIAN_UNIVERSITIES.filter(
+  (uni) => UNIVERSITY_SECTOR_MAP[uni] === 'public'
+);
+const PRIVATE_UNIVERSITIES = MALAYSIAN_UNIVERSITIES.filter(
+  (uni) => UNIVERSITY_SECTOR_MAP[uni] === 'private'
+);
 
 export function MarketplaceView({
   stores,
   products,
   orders,
+  customUniversities,
   language,
   selectedCampus,
   onSelectCampus,
   onVisitStore,
   onOpenCreateStore,
+  onOpenRequestUniversity,
 }: MarketplaceViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<StoreCategory | 'All'>('All');
   const [selectedVendorType, setSelectedVendorType] = useState<VendorType | 'All'>('All');
+  const [selectedUniSector, setSelectedUniSector] = useState<'all' | UniversitySector>('all');
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
-  const filteredStores = useMemo(
-    () =>
-      filterStores(
-        stores,
-        products,
-        searchQuery,
-        selectedCategory,
-        selectedCampus,
-        selectedVendorType
-      ),
-    [stores, products, searchQuery, selectedCategory, selectedCampus, selectedVendorType]
+  const allUniversities = useMemo(() => {
+    const presetEntries = MALAYSIAN_UNIVERSITIES.map((name) => ({
+      name,
+      sector: UNIVERSITY_SECTOR_MAP[name],
+      logoUrl: CAMPUS_LOGOS[name],
+    }));
+    const customEntries = customUniversities
+      .filter((cu) => !MALAYSIAN_UNIVERSITIES.some((u) => u.toLowerCase() === cu.name.toLowerCase()))
+      .map((cu) => ({
+        name: cu.name,
+        sector: cu.sector,
+        logoUrl: cu.logo_url,
+      }));
+    return [...presetEntries, ...customEntries];
+  }, [customUniversities]);
+
+  const publicUniversitiesList = useMemo(
+    () => allUniversities.filter((u) => u.sector === 'public'),
+    [allUniversities]
+  );
+  const privateUniversitiesList = useMemo(
+    () => allUniversities.filter((u) => u.sector === 'private'),
+    [allUniversities]
   );
 
+  const filteredStores = useMemo(() => {
+    const base = filterStores(
+      stores,
+      products,
+      searchQuery,
+      selectedCategory,
+      selectedCampus,
+      selectedVendorType
+    );
+    if (selectedCampus !== 'All' || selectedUniSector === 'all') return base;
+    return base.filter(
+      (store) => getUniversitySector(store.campus, customUniversities) === selectedUniSector
+    );
+  }, [
+    stores,
+    products,
+    searchQuery,
+    selectedCategory,
+    selectedCampus,
+    selectedVendorType,
+    selectedUniSector,
+    customUniversities,
+  ]);
+
+  const visibleUniversities = useMemo(() => {
+    if (selectedUniSector === 'all') return allUniversities;
+    return allUniversities.filter((uni) => uni.sector === selectedUniSector);
+  }, [allUniversities, selectedUniSector]);
+
   const availableCampuses = useMemo(
-    () => getAllCampuses(stores, MALAYSIAN_UNIVERSITIES),
-    [stores]
+    () => getAllCampuses(stores, allUniversities.map((u) => u.name)),
+    [stores, allUniversities]
   );
 
   const campusLeaderboard = useMemo(
@@ -124,7 +213,11 @@ export function MarketplaceView({
   );
 
   const hasActiveFilters =
-    searchQuery !== '' || selectedCategory !== 'All' || selectedVendorType !== 'All' || selectedCampus !== 'All';
+    searchQuery !== '' ||
+    selectedCategory !== 'All' ||
+    selectedVendorType !== 'All' ||
+    selectedCampus !== 'All' ||
+    selectedUniSector !== 'all';
 
   // Hero visual: two real product photos from an open store
   const heroStore = useMemo(() => stores[0], [stores]);
@@ -277,13 +370,15 @@ export function MarketplaceView({
                 </div>
               </div>
 
-              {/* PIN pickup pass card */}
+              {/* Order pickup pass card */}
               <div className="absolute bottom-10 left-8 right-14 rounded-3xl bg-slate-950/85 backdrop-blur border border-white/15 p-4 shadow-2xl z-20">
                 <div className="flex items-center gap-3">
                   <div className="px-3 py-1.5 rounded-2xl bg-amber-400 text-slate-950 text-center shrink-0">
-                    <div className="text-[9px] font-extrabold uppercase tracking-wider">PIN</div>
+                    <div className="text-[9px] font-extrabold uppercase tracking-wider">
+                      {t('orderLabel')}
+                    </div>
                     <div className="font-mono text-lg font-extrabold leading-none tabular-nums">
-                      #5614
+                      #101
                     </div>
                   </div>
                   <div className="min-w-0 flex-1">
@@ -313,15 +408,65 @@ export function MarketplaceView({
 
       {/* Campus logos strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8" aria-label={t('campusLabel')}>
-        <p className="text-center text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-4">
-          {t('campusLabel')} · {t('allCampuses')}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 text-center sm:text-left">
+            {t('campusLabel')} · {t('allCampuses')} ({allUniversities.length})
+          </p>
+
+          {/* Public vs Private University Filter */}
+          <div
+            className="inline-flex items-center justify-center gap-1.5 self-center sm:self-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full p-1"
+            role="group"
+            aria-label={t('campusLabel')}
+          >
+            {(
+              [
+                { id: 'all', label: `${t('uniSectorAll')} (${allUniversities.length})` },
+                { id: 'public', label: `${t('uniSectorPublic')} (${publicUniversitiesList.length})` },
+                { id: 'private', label: `${t('uniSectorPrivate')} (${privateUniversitiesList.length})` },
+              ] as const
+            ).map((opt) => {
+              const active = selectedUniSector === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedUniSector(opt.id);
+                    if (
+                      opt.id !== 'all' &&
+                      selectedCampus !== 'All' &&
+                      getUniversitySector(selectedCampus, customUniversities) !== opt.id
+                    ) {
+                      onSelectCampus('All');
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    active
+                      ? opt.id === 'public'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : opt.id === 'private'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'grad-brand text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-3.5">
           <button
             type="button"
-            onClick={() => onSelectCampus('All')}
+            onClick={() => {
+              setSelectedUniSector('all');
+              onSelectCampus('All');
+            }}
             className={`group flex items-center gap-2.5 pl-2 pr-4 py-2 rounded-2xl border-2 transition-all ${
-              selectedCampus === 'All'
+              selectedCampus === 'All' && selectedUniSector === 'all'
                 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 shadow-sm'
                 : 'border-transparent bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300'
             }`}
@@ -334,16 +479,16 @@ export function MarketplaceView({
             </span>
           </button>
 
-          {MALAYSIAN_UNIVERSITIES.map((uni) => {
-            const logoSrc = CAMPUS_LOGOS[uni];
-            const active = selectedCampus === uni;
+          {visibleUniversities.map((uni) => {
+            const active = selectedCampus === uni.name;
+            const isPublic = uni.sector === 'public';
             return (
               <button
-                key={uni}
+                key={uni.name}
                 type="button"
-                onClick={() => onSelectCampus(active ? 'All' : uni)}
-                title={uni}
-                className={`group flex items-center gap-2.5 pl-2 pr-4 py-2 rounded-2xl border-2 transition-all ${
+                onClick={() => onSelectCampus(active ? 'All' : uni.name)}
+                title={uni.name}
+                className={`group flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-2xl border-2 transition-all text-left ${
                   active
                     ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 shadow-sm'
                     : 'border-transparent bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300'
@@ -351,18 +496,38 @@ export function MarketplaceView({
               >
                 <span className="w-12 h-12 bg-white rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform overflow-hidden p-1">
                   <img
-                    src={logoSrc}
+                    src={uni.logoUrl}
                     alt=""
                     loading="lazy"
                     className="w-full h-full object-contain object-center"
                   />
                 </span>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 max-w-[110px] truncate">
-                  {uni.replace(/\s*\(.*\)$/, '')}
-                </span>
+                <div className="min-w-0 flex flex-col items-start gap-0.5">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 max-w-[125px] truncate">
+                    {uni.name.replace(/\s*\(.*\)$/, '')}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold leading-none ${
+                      isPublic
+                        ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300'
+                    }`}
+                  >
+                    {isPublic ? t('uniSectorPublicBadge') : t('uniSectorPrivateBadge')}
+                  </span>
+                </div>
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={onOpenRequestUniversity}
+            className="group flex items-center gap-2 px-4 py-3 rounded-2xl border-2 border-dashed border-emerald-400/70 dark:border-emerald-600/70 bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 transition-all"
+          >
+            <PlusCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-extrabold whitespace-nowrap">{t('requestUniBtn')}</span>
+          </button>
         </div>
       </section>
 
@@ -426,6 +591,19 @@ export function MarketplaceView({
                             {idx + 1}
                           </span>
                           <span className="font-bold truncate">{entry.short_name}</span>
+                          {getUniversitySector(entry.campus, customUniversities) && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${
+                                getUniversitySector(entry.campus, customUniversities) === 'public'
+                                  ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300'
+                              }`}
+                            >
+                              {getUniversitySector(entry.campus, customUniversities) === 'public'
+                                ? t('uniSectorPublicBadge')
+                                : t('uniSectorPrivateBadge')}
+                            </span>
+                          )}
                         </div>
                         <div className="col-span-2 text-center font-mono tabular-nums">
                           {entry.active_vendors}
@@ -494,11 +672,20 @@ export function MarketplaceView({
               className={`${selectClass} pl-9`}
             >
               <option value="All">{t('allCampuses')}</option>
-              {MALAYSIAN_UNIVERSITIES.map((uni) => (
-                <option key={uni} value={uni}>
-                  {uni}
-                </option>
-              ))}
+              <optgroup label={t('uniSectorPublic')}>
+                {publicUniversitiesList.map((uni) => (
+                  <option key={uni.name} value={uni.name}>
+                    {uni.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={t('uniSectorPrivate')}>
+                {privateUniversitiesList.map((uni) => (
+                  <option key={uni.name} value={uni.name}>
+                    {uni.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -546,6 +733,7 @@ export function MarketplaceView({
                 setSearchQuery('');
                 setSelectedCategory('All');
                 setSelectedVendorType('All');
+                setSelectedUniSector('all');
                 onSelectCampus('All');
               }}
               className="px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-full transition-colors"

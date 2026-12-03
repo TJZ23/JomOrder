@@ -10,8 +10,10 @@ import { MyOrdersView } from './components/MyOrdersView';
 import { Navbar } from './components/Navbar';
 import { ProUpgradeModal } from './components/ProUpgradeModal';
 import { ReceiptLightboxModal } from './components/ReceiptLightboxModal';
+import { RequestUniversityModal } from './components/RequestUniversityModal';
 import { ReviewModal } from './components/ReviewModal';
 import { SellerDashboardView } from './components/SellerDashboardView';
+import { SettingsModal } from './components/SettingsModal';
 import { ShareShopModal } from './components/ShareShopModal';
 import { StorefrontView } from './components/StorefrontView';
 import { ToastContainer } from './components/ToastContainer';
@@ -42,6 +44,8 @@ export default function App() {
     toggleTheme,
     selectedCampus,
     setSelectedCampus,
+    customUniversities,
+    publishCustomUniversity,
     availableCampuses,
     toasts,
     dismissToast,
@@ -85,6 +89,8 @@ export default function App() {
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [proModalOpen, setProModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [requestUniModalOpen, setRequestUniModalOpen] = useState(false);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
   const [badgeModalInitialTab, setBadgeModalInitialTab] = useState<'buyer' | 'seller'>('buyer');
   const [shareShopStore, setShareShopStore] = useState<Store | null>(null);
@@ -134,14 +140,13 @@ export default function App() {
         activeOrderCount={activeOrderCount}
         hasOwnedStores={userStores.length > 0}
         language={language}
-        theme={theme}
         onSelectLanguage={setLanguage}
-        onToggleTheme={toggleTheme}
         onNavigate={navigateTo}
         onOpenAuth={handleOpenAuth}
         onOpenCreateStore={handleOpenCreateStore}
         onOpenProModal={() => setProModalOpen(true)}
         onOpenBadgeModal={handleOpenBadgeModal}
+        onOpenSettingsModal={() => setSettingsModalOpen(true)}
         onSwitchDemoUser={switchDemoUser}
         onLogout={logout}
         onResetDemoData={resetDemoData}
@@ -153,11 +158,13 @@ export default function App() {
             stores={stores}
             products={products}
             orders={orders}
+            customUniversities={customUniversities}
             language={language}
             selectedCampus={selectedCampus}
             onSelectCampus={setSelectedCampus}
             onVisitStore={visitStore}
             onOpenCreateStore={handleOpenCreateStore}
+            onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
           />
         )}
 
@@ -407,6 +414,24 @@ export default function App() {
         onSaveAiScan={attachAiReport}
         onAutoApproveOrder={autoVerifyAndConfirmOrder}
         onRejectOrder={(orderId) => updateOrderStatus(orderId, 'Rejected')}
+      />
+
+      <SettingsModal
+        isOpen={settingsModalOpen}
+        theme={theme}
+        language={language}
+        onToggleTheme={toggleTheme}
+        onSelectLanguage={setLanguage}
+        onClose={() => setSettingsModalOpen(false)}
+      />
+
+      <RequestUniversityModal
+        isOpen={requestUniModalOpen}
+        existingCampuses={availableCampuses}
+        language={language}
+        onClose={() => setRequestUniModalOpen(false)}
+        onPublishUniversity={publishCustomUniversity}
+        onSelectExistingCampus={setSelectedCampus}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

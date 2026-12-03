@@ -21,7 +21,7 @@ import {
   buildWhatsAppUrl,
   formatOrderTimestamp,
   formatRM,
-  lookupOrdersByPinOrPhone,
+  lookupOrdersByOrderOrPhone,
 } from '../utils/commerce';
 import { Button, Card } from './ui';
 
@@ -109,7 +109,7 @@ export function MyOrdersView({
 
   const lookupResults = useMemo(() => {
     if (!lookupQuery.trim()) return [];
-    return lookupOrdersByPinOrPhone(allOrders, lookupQuery);
+    return lookupOrdersByOrderOrPhone(allOrders, lookupQuery);
   }, [allOrders, lookupQuery]);
 
   const displayedOrders = lookupQuery.trim() ? lookupResults : myOrders;
@@ -132,7 +132,7 @@ export function MyOrdersView({
           </p>
         </div>
 
-        {/* PIN / Phone lookup */}
+        {/* Order # / Phone lookup */}
         <div className="w-full md:w-80">
           <label htmlFor="pass-lookup-input" className="sr-only">
             {t('trackPinPlaceholder')}
@@ -198,7 +198,7 @@ export function MyOrdersView({
                         {t('pickupPinLabel')}
                       </div>
                       <div className="font-mono text-xl font-extrabold leading-none mt-0.5 tabular-nums">
-                        #{order.pickup_pin}
+                        #{order.id}
                       </div>
                     </div>
                     <div className="min-w-0">
@@ -208,7 +208,7 @@ export function MyOrdersView({
                       <div className="text-xs text-slate-300 flex items-center gap-1.5 mt-0.5">
                         <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
                         <span className="truncate">
-                          {t('orderLabel')} #{order.id} ·{' '}
+                          {t('queuePrefix')} #{order.queue_number} ·{' '}
                           {translateEstimatedPickup(language, order.estimated_pickup_time)}
                         </span>
                       </div>

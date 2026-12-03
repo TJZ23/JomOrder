@@ -5,15 +5,12 @@ import {
   BellRing,
   CheckCheck,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   Crown,
-  Delete,
   Download,
   Edit3,
   Eye,
   Handshake,
-  KeyRound,
   Lock,
   MessageCircle,
   Minus,
@@ -34,7 +31,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   getTranslation,
   translateEstimatedPickup,
@@ -59,7 +56,6 @@ import {
   buildWhatsAppUrl,
   computeSellerMetrics,
   filterSellerOrders,
-  findExpressPinOrder,
   formatOrderTimestamp,
   formatRM,
   generateOrdersCsv,
@@ -173,10 +169,6 @@ export function SellerDashboardView({
   const [hoveredChartDay, setHoveredChartDay] = useState<string | null>(null);
   const [dailyModalDay, setDailyModalDay] = useState<string | null>(null);
   const [pendingBatchAction, setPendingBatchAction] = useState<'verify' | 'ready' | null>(null);
-  const [pinPanelOpen, setPinPanelOpen] = useState(false);
-  const [expressPinInput, setExpressPinInput] = useState('');
-
-  const expressPinRef = useRef<HTMLInputElement | null>(null);
 
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
@@ -233,19 +225,6 @@ export function SellerDashboardView({
     [products, activeStore]
   );
 
-  const expressOrder = useMemo(
-    () => findExpressPinOrder(storeOrders, expressPinInput),
-    [storeOrders, expressPinInput]
-  );
-
-  const activePickupPins = useMemo(
-    () =>
-      storeOrders
-        .filter((o) => o.status !== 'Completed' && o.status !== 'Rejected')
-        .map((o) => o.pickup_pin),
-    [storeOrders]
-  );
-
   const filteredOrders = useMemo(
     () => filterSellerOrders(storeOrders, statusFilter, searchQuery),
     [storeOrders, statusFilter, searchQuery]
@@ -279,20 +258,18 @@ export function SellerDashboardView({
   const preparingCount = preparingOrders.length;
   const weeklyPoints = getStoreWeeklyChartPoints(activeStore, storeOrders, storeProducts);
   const maxWeeklyPoint = Math.max(100, ...weeklyPoints.map((d) => d.amount_rm));
-  const hoveredPoint = hoveredChartDay
-    ? weeklyPoints.find((p) => p.day === hoveredChartDay) ?? null
-    : null;
+  const highestPoint = weeklyPoints.reduce(
+    (best, cur) => (cur.amount_rm > best.amount_rm ? cur : best),
+    weeklyPoints[0]
+  );
+  const lowestPoint = weeklyPoints.reduce(
+    (low, cur) => (cur.amount_rm < low.amount_rm ? cur : low),
+    weeklyPoints[0]
+  );
+  const todayWeekdayKey = (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const)[
+    new Date().getDay()
+  ];
   const storeBadge = resolveStoreDisplayedBadge(activeStore, orders);
-
-  const isExpressPaid =
-    expressOrder &&
-    (expressOrder.status === 'Preparing' ||
-      expressOrder.status === 'Ready for Pickup' ||
-      expressOrder.status === 'Completed');
-
-const handleKeypadPress = (digit: string) => {
-    setExpressPinInput((prev) => (prev.length < 4 ? prev + digit : digit));
-  };
 
   const handleExportCsv = () => {
     const csv = generateOrdersCsv(storeOrders);
@@ -500,31 +477,23 @@ const handleKeypadPress = (digit: string) => {
 
         {/* Interactive Store Weekly Sales Chart */}
         <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative">
-          <div className="space-y-1 sm:max-w-[180px] shrink-0">
+          <div className="space-y-1 sm:w-[175px] shrink-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">
               <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
               {t('weeklySalesTitle')}
             </div>
             <div className="font-mono text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">
-              {hoveredPoint
-                ? formatRM(hoveredPoint.amount_rm)
-                : formatRM(weeklyPoints.reduce((s, d) => s + d.amount_rm, 0))}
+              {formatRM(weeklyPoints.reduce((s, d) => s + d.amount_rm, 0))}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              {hoveredPoint ? (
-                <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                  {translateWeekday(language, hoveredPoint.day)} · {hoveredPoint.orders_count}{' '}
-                  {t('chartOrdersShort')} · {hoveredPoint.units_sold} {t('chartUnitsShort')}
-                </span>
-              ) : (
-                t('sellerTrendSub')
-              )}
+              {t('sellerTrendSub')}
             </div>
           </div>
 
           <div className="flex-1 grid grid-cols-7 gap-1.5 items-end h-16 pt-2">
             {weeklyPoints.map((pt, idx) => {
               const isHovered = hoveredChartDay === pt.day;
+              const isToday = pt.day === todayWeekdayKey;
               const barPct = Math.max(15, Math.round((pt.amount_rm / maxWeeklyPoint) * 100));
               const tooltipHorizontalClass =
                 idx === 0
@@ -537,17 +506,42 @@ const handleKeypadPress = (digit: string) => {
                   {isHovered && (
                     <div
                       role="tooltip"
-                      className={`pointer-events-none absolute bottom-full mb-2 ${tooltipHorizontalClass} z-30 w-44 rounded-xl bg-slate-950 text-white border border-emerald-500/40 shadow-xl px-2.5 py-2 text-[11px] leading-tight`}
+                      className={`pointer-events-none absolute bottom-full mb-2 ${tooltipHorizontalClass} z-30 w-56 rounded-xl bg-slate-950 text-white border border-emerald-500/40 shadow-xl px-3 py-2.5 text-[11px] leading-tight`}
                     >
                       <div className="flex items-center justify-between gap-2 font-bold">
-                        <span className="text-amber-300">{translateWeekday(language, pt.day)}</span>
+                        <span className="flex items-center gap-1.5 text-amber-300">
+                          {translateWeekday(language, pt.day)}
+                          {isToday && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 text-[9px] font-extrabold uppercase">
+                              {t('chartTodayTag')}
+                            </span>
+                          )}
+                        </span>
                         <span className="font-mono tabular-nums">{formatRM(pt.amount_rm)}</span>
                       </div>
                       <div className="text-[10px] text-emerald-200 mt-0.5 tabular-nums">
                         {pt.orders_count} {t('chartOrdersShort')} · {pt.units_sold}{' '}
                         {t('chartUnitsShort')}
                       </div>
-                      <div className="text-[10px] text-slate-300 mt-1">{t('chartClickToInspect')}</div>
+                      {highestPoint && lowestPoint && (
+                        <div className="mt-1.5 pt-1.5 border-t border-slate-800 space-y-0.5 text-[10px] tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-emerald-300 font-semibold">
+                            <span>▲ {t('chartHighestDay')}</span>
+                            <span className="font-mono">
+                              {translateWeekday(language, highestPoint.day)} ·{' '}
+                              {formatRM(highestPoint.amount_rm)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-rose-300 font-semibold">
+                            <span>▼ {t('chartLowestDay')}</span>
+                            <span className="font-mono">
+                              {translateWeekday(language, lowestPoint.day)} ·{' '}
+                              {formatRM(lowestPoint.amount_rm)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                      <div className="text-[10px] text-slate-400 mt-1.5">{t('chartClickToInspect')}</div>
                     </div>
                   )}
 
@@ -562,22 +556,35 @@ const handleKeypadPress = (digit: string) => {
                       setHoveredChartDay((current) => (current === pt.day ? null : current))
                     }
                     onClick={() => setDailyModalDay(pt.day)}
-                    aria-label={`${translateWeekday(language, pt.day)}: ${formatRM(pt.amount_rm)}, ${pt.orders_count} ${t('chartOrdersShort')} — ${t('chartClickToInspect')}`}
+                    aria-label={`${translateWeekday(language, pt.day)}${isToday ? ` (${t('chartTodayTag')})` : ''}: ${formatRM(pt.amount_rm)}, ${pt.orders_count} ${t('chartOrdersShort')} — ${t('chartClickToInspect')}`}
                     className="w-full h-full flex flex-col items-center justify-end group focus:outline-none"
                   >
                     <div
                       style={{ height: `${barPct}%` }}
-                      className={`w-full rounded-t transition-all ${
+                      className={`relative w-full rounded-t transition-colors ${
                         isHovered
-                          ? 'bg-amber-400 dark:bg-amber-300 ring-2 ring-amber-400/50'
-                          : 'bg-emerald-500 dark:bg-emerald-400 group-hover:bg-amber-400 dark:group-hover:bg-amber-300'
+                          ? isToday
+                            ? 'bg-amber-400 dark:bg-amber-300 ring-2 ring-sky-400 dark:ring-cyan-300'
+                            : 'bg-amber-400 dark:bg-amber-300 ring-2 ring-amber-400/50'
+                          : isToday
+                            ? 'bg-gradient-to-t from-sky-500 to-cyan-400 dark:from-sky-500 dark:to-cyan-300 ring-2 ring-sky-400/70 dark:ring-cyan-300/70 shadow-sm group-hover:from-amber-400 group-hover:to-amber-300'
+                            : 'bg-emerald-500 dark:bg-emerald-400 group-hover:bg-amber-400 dark:group-hover:bg-amber-300'
                       }`}
-                    />
+                    >
+                      {isToday && (
+                        <span
+                          className="absolute -top-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-cyan-300"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
                     <span
-                      className={`text-[9px] font-bold mt-1 transition-colors ${
-                        isHovered
-                          ? 'text-emerald-700 dark:text-amber-300'
-                          : 'text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
+                      className={`text-[9px] mt-1 transition-colors ${
+                        isToday
+                          ? 'font-extrabold text-sky-600 dark:text-cyan-300 underline decoration-2 underline-offset-2'
+                          : isHovered
+                            ? 'font-bold text-emerald-700 dark:text-amber-300'
+                            : 'font-bold text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                       }`}
                     >
                       {translateWeekday(language, pt.day, true)}
@@ -627,195 +634,6 @@ const handleKeypadPress = (digit: string) => {
       {/* TAB 1: QUEUE ORDERS + BATCH ACTIONS + AI SCANNER */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
-          {/* POS Rapid PIN Handover — collapsed by default */}
-          <section className="bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white rounded-3xl border border-emerald-700/60 shadow-lg overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setPinPanelOpen((prev) => !prev)}
-              aria-expanded={pinPanelOpen}
-              className="w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left"
-            >
-              <span className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                <KeyRound className="w-4 h-4" aria-hidden="true" />
-                {t('expressPinTitle')}
-                <span className="text-emerald-200/70 normal-case font-semibold hidden sm:inline">
-                  · {t('tapPinPrompt')}
-                </span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-emerald-200/80 transition-transform ${pinPanelOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {pinPanelOpen && (
-            <div className="px-5 sm:px-6 pb-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-5 space-y-3">
-                <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                  <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  {t('expressPinTitle')}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={expressPinRef}
-                    type="text"
-                    maxLength={4}
-                    inputMode="numeric"
-                    value={expressPinInput}
-                    onChange={(e) =>
-                      setExpressPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
-                    }
-                    placeholder={t('expressPinPlaceholder')}
-                    aria-label={t('expressPinTitle')}
-                    className="flex-1 px-4 py-3 text-lg font-mono font-extrabold tracking-[0.25em] bg-white text-slate-950 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                  {expressPinInput && (
-                    <button
-                      type="button"
-                      onClick={() => setExpressPinInput('')}
-                      className="px-3 py-3 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl"
-                    >
-                      {t('clearInputBtn')}
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-6 gap-1.5" aria-label={t('expressPinTitle')}>
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      onClick={() => handleKeypadPress(digit)}
-                      className="py-2 rounded-xl bg-white/10 hover:bg-amber-400 hover:text-slate-950 font-mono text-sm font-bold transition-colors"
-                    >
-                      {digit}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setExpressPinInput((prev) => prev.slice(0, -1))}
-                    className="col-span-2 py-2 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-bold flex items-center justify-center gap-1"
-                    aria-label={t('delKeyLabel')}
-                  >
-                    <Delete className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t('delKeyLabel')}
-                  </button>
-                </div>
-
-                {activePickupPins.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] text-emerald-200/80 font-medium">
-                      {t('activePinsLabel')}
-                    </span>
-                    {activePickupPins.map((pin) => (
-                      <button
-                        key={pin}
-                        type="button"
-                        onClick={() => setExpressPinInput(pin)}
-                        className={`px-2.5 py-1 rounded-full font-mono text-xs font-bold transition-colors ${
-                          expressPinInput === pin
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-emerald-800/70 text-emerald-100 hover:bg-emerald-700'
-                        }`}
-                      >
-                        #{pin}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-7">
-                {expressOrder ? (
-                  <div className="bg-white text-slate-900 rounded-2xl p-5 space-y-4 shadow-md">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-lg font-extrabold text-slate-950">
-                            {t('pickupPinLabel')} #{expressOrder.pickup_pin}
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold ${
-                              isExpressPaid
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-900'
-                            }`}
-                          >
-                            {isExpressPaid ? t('paidBadgeText') : t('verifyReceiptBadgeText')}
-                          </span>
-                        </div>
-                        <h3 className="font-display text-xl font-extrabold text-slate-900 mt-1">
-                          {expressOrder.buyer_name}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          {t('queuePrefix')} #{expressOrder.queue_number} · {expressOrder.pickup_spot}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-[11px] text-slate-500">{t('totalLabel')}</div>
-                        <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums">
-                          {formatRM(expressOrder.total_price)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-                      {expressOrder.items.map((item, idx) => (
-                        <div key={`${item.product_id}-${idx}`} className="text-sm font-bold text-slate-900">
-                          {item.qty}x {item.name}
-                          {item.custom_note && (
-                            <span className="ml-2 text-xs font-semibold text-amber-700">
-                              ({item.custom_note})
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {expressOrder.status !== 'Completed' && expressOrder.status !== 'Rejected' ? (
-                        <button
-                          type="button"
-                          onClick={() => onCompleteSellerHandover(expressOrder.id)}
-                          className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold rounded-xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                        >
-                          <Handshake className="w-4 h-4" aria-hidden="true" />
-                          {t('handOverCompleteBtn')}
-                        </button>
-                      ) : (
-                        <span className="flex-1 py-2.5 px-4 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl text-center">
-                          {expressOrder.completed_by === 'buyer'
-                            ? t('completedByBuyerBadge')
-                            : t('completedBySellerBadge')}
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenReceipt(expressOrder, false)}
-                        className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl"
-                      >
-                        {t('inspectReceiptShort')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-full min-h-[180px] rounded-2xl border border-emerald-700/60 bg-emerald-950/50 p-6 flex flex-col items-center justify-center text-center">
-                    <KeyRound className="w-8 h-8 text-amber-300/70 mb-2" aria-hidden="true" />
-                    <p className="text-sm font-bold text-white">
-                      {expressPinInput.length === 4
-                        ? `${t('noPinFoundPrefix')} #${expressPinInput}`
-                        : t('tapPinPrompt')}
-                    </p>
-                    <p className="text-xs text-emerald-200/80 mt-1">{t('tapPinSubPrompt')}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-            )}
-          </section>
-
           {/* 1-Tap Batch Actions & Search/Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <div className="flex flex-wrap items-center gap-2">

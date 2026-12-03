@@ -7,19 +7,18 @@ import {
   Globe,
   LogOut,
   Menu,
-  Moon,
   PlusCircle,
   RotateCcw,
+  Settings,
   Sparkles,
-  Sun,
   Ticket,
   UserRound,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslation } from '../data/i18n';
-import type { ActivePage, Language, Order, Store, ThemeMode, UserProfile } from '../types/jomorder';
-import { getAllCampuses, resolveUserDisplayedBadge } from '../utils/commerce';
+import type { ActivePage, Language, Order, Store, UserProfile } from '../types/jomorder';
+import { resolveUserDisplayedBadge } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { DropdownMenu } from './ui';
 
@@ -31,14 +30,13 @@ interface NavbarProps {
   activeOrderCount: number;
   hasOwnedStores: boolean;
   language: Language;
-  theme: ThemeMode;
   onSelectLanguage: (lang: Language) => void;
-  onToggleTheme: () => void;
   onNavigate: (page: ActivePage) => void;
   onOpenAuth: (initialMode?: 'signin' | 'signup') => void;
   onOpenCreateStore: () => void;
   onOpenProModal: () => void;
   onOpenBadgeModal: (tab?: 'buyer' | 'seller') => void;
+  onOpenSettingsModal: () => void;
   onSwitchDemoUser: (userId: string | null) => void;
   onLogout: () => void;
   onResetDemoData: () => void;
@@ -65,14 +63,13 @@ export function Navbar({
   activeOrderCount,
   hasOwnedStores,
   language,
-  theme,
   onSelectLanguage,
-  onToggleTheme,
   onNavigate,
   onOpenAuth,
   onOpenCreateStore,
   onOpenProModal,
   onOpenBadgeModal,
+  onOpenSettingsModal,
   onSwitchDemoUser,
   onLogout,
   onResetDemoData,
@@ -209,15 +206,6 @@ export function Navbar({
                 onClick: () => onSwitchDemoUser(null),
               },
               {
-                label: theme === 'dark' ? t('themeLight') : t('themeDark'),
-                icon: theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-500" aria-hidden="true" />
-                ) : (
-                  <Moon className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                ),
-                onClick: onToggleTheme,
-              },
-              {
                 label: t('resetDemo'),
                 icon: <RotateCcw className="w-4 h-4 text-rose-500" aria-hidden="true" />,
                 onClick: onResetDemoData,
@@ -259,6 +247,11 @@ export function Navbar({
                   onClick: onOpenProModal,
                 },
                 {
+                  label: t('settingsMenuLabel'),
+                  icon: <Settings className="w-4 h-4 text-slate-500 dark:text-slate-300" aria-hidden="true" />,
+                  onClick: onOpenSettingsModal,
+                },
+                {
                   label: t('logout'),
                   icon: <LogOut className="w-4 h-4" aria-hidden="true" />,
                   onClick: onLogout,
@@ -267,13 +260,23 @@ export function Navbar({
               ]}
             />
           ) : (
-            <button
-              type="button"
-              onClick={() => onOpenAuth('signin')}
-              className="px-5 py-2.5 text-sm font-bold text-white grad-brand rounded-2xl hover:opacity-95 transition-opacity shadow-sm"
-            >
-              {t('signInJoin')}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenSettingsModal}
+                className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors"
+                aria-label={t('settingsMenuLabel')}
+              >
+                <Settings className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('signin')}
+                className="px-5 py-2.5 text-sm font-bold text-white grad-brand rounded-2xl hover:opacity-95 transition-opacity shadow-sm"
+              >
+                {t('signInJoin')}
+              </button>
+            </div>
           )}
         </div>
 
@@ -304,19 +307,15 @@ export function Navbar({
                   onClick: onOpenProModal,
                 },
                 {
-                  label: theme === 'dark' ? t('themeLight') : t('themeDark'),
-                  icon: theme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-amber-500" aria-hidden="true" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                  ),
-                  onClick: onToggleTheme,
-                },
-                {
                   label: t('resetDemo'),
                   icon: <RotateCcw className="w-4 h-4 text-rose-500" aria-hidden="true" />,
                   onClick: onResetDemoData,
                   danger: true,
+                },
+                {
+                  label: t('settingsMenuLabel'),
+                  icon: <Settings className="w-4 h-4 text-slate-500 dark:text-slate-300" aria-hidden="true" />,
+                  onClick: onOpenSettingsModal,
                 },
                 {
                   label: t('logout'),
@@ -327,13 +326,23 @@ export function Navbar({
               ]}
             />
           ) : (
-            <button
-              type="button"
-              onClick={() => onOpenAuth('signin')}
-              className="px-4 py-2 text-sm font-bold text-white grad-brand rounded-2xl shadow-sm"
-            >
-              {t('signInJoin')}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenSettingsModal}
+                className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                aria-label={t('settingsMenuLabel')}
+              >
+                <Settings className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('signin')}
+                className="px-4 py-2 text-sm font-bold text-white grad-brand rounded-2xl shadow-sm"
+              >
+                {t('signInJoin')}
+              </button>
+            </div>
           )}
           <button
             type="button"
