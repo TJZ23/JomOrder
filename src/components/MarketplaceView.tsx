@@ -56,8 +56,10 @@ import type {
 import {
   computeCampusLeaderboard,
   filterStores,
+  formatBreakReturnLabel,
   formatRM,
   getAllCampuses,
+  getTodayOperatingHoursLabel,
   getUniversitySector,
 } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
@@ -652,7 +654,6 @@ export function MarketplaceView({
                 </button>
               )}
             </div>
-          </div>
 
           {/* Campus Hub — a floating tail bar of the hero panel (creatively merged) */}
           <div className="mt-5">
@@ -1101,23 +1102,31 @@ export function MarketplaceView({
                       {store.tagline}
                     </p>
 
-                    {/* Operating hours / break note */}
-                    {(store.operating_hours || store.break_note) && (
-                      <div className="text-[11px] leading-relaxed space-y-0.5">
-                        {store.operating_hours && (
-                          <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                            <Clock className="w-3 h-3 shrink-0 text-emerald-500" aria-hidden="true" />
-                            <span className="truncate">{store.operating_hours}</span>
-                          </div>
-                        )}
-                        {store.break_note && (
-                          <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                            <Coffee className="w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{store.break_note}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    {/* Operating hours / break return time */}
+                    {(() => {
+                      const cardStatus =
+                        store.store_status ?? (store.is_open ? 'open' : 'paused');
+                      const hoursText = getTodayOperatingHoursLabel(store, language);
+                      const breakText =
+                        cardStatus === 'paused' ? formatBreakReturnLabel(store, language) : '';
+                      if (!hoursText && !breakText) return null;
+                      return (
+                        <div className="text-[11px] leading-relaxed space-y-0.5">
+                          {hoursText && (
+                            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                              <Clock className="w-3 h-3 shrink-0 text-emerald-500" aria-hidden="true" />
+                              <span className="truncate">{hoursText}</span>
+                            </div>
+                          )}
+                          {breakText && (
+                            <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                              <Coffee className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{breakText}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="mt-auto pt-2 flex items-center justify-between gap-3">
                       <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">

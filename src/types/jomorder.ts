@@ -4,6 +4,16 @@ export type UserRole = 'buyer' | 'seller';
 export type ProPlan = 'pro_monthly' | 'pro_annual';
 export type StoreStatus = 'open' | 'paused' | 'closed';
 
+export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+
+export interface DailyOperatingHours {
+  is_open: boolean;
+  open_time: string;
+  close_time: string;
+}
+
+export type WeeklySchedule = Record<DayOfWeek, DailyOperatingHours>;
+
 export interface AdSlotBooking {
   store_id: number;
   product_id: number;
@@ -143,6 +153,8 @@ export interface Store {
   is_open: boolean;
   store_status?: StoreStatus;
   operating_hours?: string;
+  weekly_schedule?: WeeklySchedule;
+  break_until?: string;
   break_note?: string;
   is_pro_member: boolean;
   pro_plan?: ProPlan | null;

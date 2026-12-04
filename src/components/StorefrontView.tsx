@@ -17,15 +17,25 @@ import {
   Star,
 } from 'lucide-react';
 import { useState } from 'react';
-import { getTranslation, translateProductTag, translateVendorType } from '../data/i18n';
+import {
+  getTranslation,
+  translateProductTag,
+  translateVendorType,
+  translateWeekday,
+} from '../data/i18n';
 import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store, StoreStatus } from '../types/jomorder';
 import {
+  DAYS_SUN_TO_SAT,
   computeCartSummary,
   computeDynamicQueueEta,
+  formatBreakReturnLabel,
+  formatDayHoursLabel,
   formatOrderTimestamp,
   formatRM,
+  getTodayOperatingHoursLabel,
   resolveStoreDisplayedBadge,
   resolveStorePickupLocations,
+  resolveStoreWeeklySchedule,
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { ProductImage } from './ProductImage';
@@ -159,21 +169,21 @@ export function StorefrontView({
             <span className="inline-flex items-center gap-1.5 font-mono">
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />+{store.seller_phone}
             </span>
-            {store.operating_hours && (
+            {getTodayOperatingHoursLabel(store, language) && (
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                {store.operating_hours}
+                {getTodayOperatingHoursLabel(store, language)}
               </span>
             )}
           </div>
 
-          {/* Break note banner when the store is on short break */}
-          {storeStatus === 'paused' && store.break_note && (
+          {/* Break return time banner when the store is on short break */}
+          {storeStatus === 'paused' && formatBreakReturnLabel(store, language) && (
             <div className="mt-2.5 rounded-2xl bg-amber-400/20 border border-amber-300/40 px-4 py-2.5 text-xs font-semibold text-amber-100 flex items-center gap-2">
               <Coffee className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 <span className="font-extrabold">{t('statusBreakShort')} · </span>
-                {store.break_note}
+                {formatBreakReturnLabel(store, language)}
               </span>
             </div>
           )}
@@ -220,6 +230,40 @@ export function StorefrontView({
                     {store.announcement}
                   </div>
                 )}
+
+                <div>
+                  <div className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-emerald-100/75 mb-1.5">
+                    <Clock className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                    {t('weeklyScheduleTitle')}
+                  </div>
+                  {(() => {
+                    const schedule = resolveStoreWeeklySchedule(store);
+                    const todayKey = DAYS_SUN_TO_SAT[new Date().getDay()];
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {DAYS_SUN_TO_SAT.map((day) => {
+                          const entry = schedule[day];
+                          const isToday = day === todayKey;
+                          return (
+                            <div
+                              key={day}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] ${
+                                isToday
+                                  ? 'bg-amber-400/20 border border-amber-300/40 text-white font-bold'
+                                  : 'bg-white/5 text-emerald-50/90'
+                              }`}
+                            >
+                              <span className="font-bold">{translateWeekday(language, day)}</span>
+                              <span className="font-mono tabular-nums">
+                                {formatDayHoursLabel(entry, language)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
 
                 <div>
                   <div className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-emerald-100/75 mb-1">

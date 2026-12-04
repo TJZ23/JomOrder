@@ -8,6 +8,8 @@ import {
   translateWeekday,
 } from '../data/i18n';
 import {
+  DAYS_SUN_TO_SAT,
+  addMinutesToTime24,
   adjustProductStock,
   aggregateWeeklySales,
   buildTelegramChannelText,
@@ -19,18 +21,22 @@ import {
   computePrepSheet,
   computeSellerMetrics,
   computeStoreDailyBreakdown,
+  createDefaultWeeklySchedule,
   evaluateBuyerBadges,
   evaluateSellerBadges,
   extractBankAccountNumber,
   filterSellerOrders,
   filterStores,
+  formatBreakReturnLabel,
   formatRM,
+  formatWeeklyScheduleSummary,
   generateAiReceiptReport,
   generateOrdersCsv,
   getAllCampuses,
   getCampusShortName,
   getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
+  getTodayOperatingHoursLabel,
   getUniversitySector,
   isMalaysianStudentEmail,
   lookupOrdersByOrderOrPhone,
@@ -696,4 +702,35 @@ test('university verification helpers distinguish Malaysian public/private unive
     ),
     false
   );
+});
+
+test('weekly operating schedule (Sun-Sat) and break return time helpers format cleanly', () => {
+  assert.deepEqual(DAYS_SUN_TO_SAT, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+
+  const schedule = createDefaultWeeklySchedule({
+    Sun: { is_open: true, open_time: '11:00', close_time: '15:00' },
+    Fri: { is_open: false, open_time: '09:00', close_time: '18:00' },
+  });
+  const summaryEn = formatWeeklyScheduleSummary(schedule, 'en');
+  assert.ok(summaryEn.includes('Sun 11:00 AM – 3:00 PM'));
+  assert.ok(summaryEn.includes('Mon–Thu 9:00 AM – 6:00 PM'));
+  assert.ok(!summaryEn.includes('Fri '));
+
+  const fridaySample = new Date('2026-12-04T10:00:00');
+  assert.equal(
+    getTodayOperatingHoursLabel({ weekly_schedule: schedule }, 'en', fridaySample),
+    'Today (Fri): Closed'
+  );
+  assert.equal(
+    getTodayOperatingHoursLabel({ weekly_schedule: schedule }, 'zh', new Date('2026-12-06T10:00:00')),
+    '今日（周日）：上午 11:00 – 下午 3:00'
+  );
+
+  assert.equal(addMinutesToTime24(30, new Date('2026-12-04T14:45:00')), '15:15');
+  assert.equal(addMinutesToTime24(60, new Date('2026-12-04T23:30:00')), '00:30');
+
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'en'), 'Back at 3:00 PM');
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'bm'), 'Kembali pada 3:00 PTG');
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'zh'), '下午 3:00 恢复营业');
+  assert.equal(formatBreakReturnLabel({}, 'en'), '');
 });

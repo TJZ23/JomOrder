@@ -38,7 +38,9 @@ import type {
 import {
   adjustProductStock,
   canBookProAdSlot,
+  createDefaultWeeklySchedule,
   formatRM,
+  formatWeeklyScheduleSummary,
   generateAiReceiptReport,
   getAllCampuses,
   getCampusDefaultPickupSpots,
@@ -761,6 +763,7 @@ export function useJomOrderState() {
             : getCampusDefaultPickupSpots(resolvedCampus, customUniversities),
       });
       const nextId = stores.reduce((maxId, s) => Math.max(maxId, s.id), 0) + 1;
+      const defaultSchedule = createDefaultWeeklySchedule();
       const newStore: Store = {
         id: nextId,
         owner_id: currentUser.id,
@@ -780,6 +783,9 @@ export function useJomOrderState() {
         bank_details:
           input.bank_details.trim() || `Maybank 164289001122 - ${currentUser.full_name}`,
         is_open: true,
+        store_status: 'open',
+        operating_hours: formatWeeklyScheduleSummary(defaultSchedule, 'en'),
+        weekly_schedule: defaultSchedule,
         is_pro_member: false,
         weekly_sales: [
           { day: 'Mon', amount_rm: 45 },
@@ -974,12 +980,20 @@ export function useJomOrderState() {
   );
 
   const setStoreStatus = useCallback(
-    (storeId: number, status: StoreStatus) => {
+    (storeId: number, status: StoreStatus, breakUntil?: string) => {
       setStores((prev) =>
         prev.map((s) => {
           if (s.id !== storeId) return s;
           const isOpen = status === 'open';
-          if (s.store_status === status && s.is_open === isOpen) return s;
+          const nextBreakUntil =
+            status === 'paused' ? (breakUntil?.trim() || s.break_until || undefined) : undefined;
+          if (
+            s.store_status === status &&
+            s.is_open === isOpen &&
+            (status !== 'paused' || s.break_until === nextBreakUntil)
+          ) {
+            return s;
+          }
           const statusToastKey =
             status === 'open'
               ? 'toastStoreOpenedSuffix'
@@ -988,7 +1002,13 @@ export function useJomOrderState() {
                 : 'toastStoreClosedSuffix';
           const tone: ToastMessage['type'] = status === 'open' ? 'info' : 'warning';
           addToast(`${s.store_name} ${getTranslation(language, statusToastKey)}`, tone);
-          return { ...s, is_open: isOpen, store_status: status };
+          return {
+            ...s,
+            is_open: isOpen,
+            store_status: status,
+            break_until: nextBreakUntil,
+            break_note: undefined,
+          };
         })
       );
     },

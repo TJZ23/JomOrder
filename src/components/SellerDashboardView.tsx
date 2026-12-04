@@ -6,6 +6,8 @@ import {
   CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Coffee,
   Crown,
   Download,
   Edit3,
@@ -47,6 +49,7 @@ import {
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
   AdSlotBooking,
+  DayOfWeek,
   Language,
   Order,
   OrderStatus,
@@ -55,20 +58,27 @@ import type {
   StoreCategory,
   StoreStatus,
   VendorType,
+  WeeklySchedule,
 } from '../types/jomorder';
 import {
+  DAYS_SUN_TO_SAT,
+  addMinutesToTime24,
   buildSellerOrderWhatsAppMessage,
   buildWhatsAppUrl,
   computeSellerMetrics,
+  createDefaultWeeklySchedule,
   filterSellerOrders,
+  formatBreakReturnLabel,
   formatOrderTimestamp,
   formatRM,
+  formatWeeklyScheduleSummary,
   generateOrdersCsv,
   getCampusDefaultPickupSpots,
   getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
   resolveStoreDisplayedBadge,
   resolveStorePickupLocations,
+  resolveStoreWeeklySchedule,
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { DailySalesModal } from './DailySalesModal';
@@ -86,7 +96,7 @@ interface SellerDashboardViewProps {
   prepCheckedIds: Record<string, boolean>;
   campuses?: string[];
   language: Language;
-  onSetStoreStatus: (storeId: number, status: StoreStatus) => void;
+  onSetStoreStatus: (storeId: number, status: StoreStatus, breakUntil?: string) => void;
   adBookings: AdSlotBooking[];
   onBookAdSlot: (storeId: number, productId: number, productName: string) => void;
   onCancelAdSlot: (storeId: number, productId: number) => void;
@@ -190,9 +200,13 @@ export function SellerDashboardView({
   const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [settingsTagline, setSettingsTagline] = useState('');
   const [settingsAnnouncement, setSettingsAnnouncement] = useState('');
-  const [settingsHours, setSettingsHours] = useState('');
-  const [settingsBreakNote, setSettingsBreakNote] = useState('');
+  const [settingsSchedule, setSettingsSchedule] = useState<WeeklySchedule>(() =>
+    createDefaultWeeklySchedule()
+  );
   const [settingsPickups, setSettingsPickups] = useState('');
+  const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [breakUntilInput, setBreakUntilInput] = useState('');
+  const [breakTimeError, setBreakTimeError] = useState('');
   const [settingsBasePrep, setSettingsBasePrep] = useState('8');
   const [settingsBank, setSettingsBank] = useState('');
   const [settingsIg, setSettingsIg] = useState('');
@@ -210,9 +224,17 @@ export function SellerDashboardView({
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
-    setSettingsHours(activeStore.operating_hours ?? '');
-    setSettingsBreakNote(activeStore.break_note ?? '');
+    setSettingsSchedule(resolveStoreWeeklySchedule(activeStore));
     setSettingsPickups(resolveStorePickupLocations(activeStore).join(', '));
+    const currentStatus =
+      activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused');
+    if (currentStatus === 'paused' && !activeStore.break_until) {
+      setBreakUntilInput('');
+      setBreakTimeError('');
+      setBreakModalOpen(true);
+    } else {
+      setBreakModalOpen(false);
+    }
     setSettingsBasePrep(String(activeStore.base_prep_time_minutes));
     setSettingsBank(activeStore.bank_details);
     setSettingsIg(activeStore.social_links.instagram ?? '');
@@ -222,13 +244,16 @@ export function SellerDashboardView({
   }, [activeStore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (pendingBatchAction === null) return;
+    if (pendingBatchAction === null && !breakModalOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPendingBatchAction(null);
+      if (e.key === 'Escape') {
+        setPendingBatchAction(null);
+        setBreakModalOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [pendingBatchAction]);
+  }, [pendingBatchAction, breakModalOpen]);
 
   const storeOrders = useMemo(
     () => (activeStore ? orders.filter((o) => o.store_id === activeStore.id) : []),
@@ -322,6 +347,13 @@ export function SellerDashboardView({
       onNotify(t('createStoreErrCampus'), 'warning');
       return;
     }
+    for (const day of DAYS_SUN_TO_SAT) {
+      const entry = settingsSchedule[day];
+      if (entry.is_open && (!entry.open_time || !entry.close_time)) {
+        onNotify(t('scheduleInvalidTimeErr'), 'warning');
+        return;
+      }
+    }
     onUpdateStore(activeStore.id, {
       store_name: settingsName.trim() || activeStore.store_name,
       campus: resolvedCampus,
@@ -329,8 +361,8 @@ export function SellerDashboardView({
       category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
       announcement: settingsAnnouncement.trim(),
-      operating_hours: settingsHours.trim(),
-      break_note: settingsBreakNote.trim(),
+      weekly_schedule: settingsSchedule,
+      operating_hours: formatWeeklyScheduleSummary(settingsSchedule, 'en'),
       pickup_locations: settingsPickups
         .split(',')
         .map((s) => s.trim())
@@ -439,7 +471,15 @@ export function SellerDashboardView({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => onSetStoreStatus(activeStore.id, opt.id)}
+                  onClick={() => {
+                    if (opt.id === 'paused' && !activeStore.break_until) {
+                      setBreakUntilInput('');
+                      setBreakTimeError('');
+                      setBreakModalOpen(true);
+                      return;
+                    }
+                    onSetStoreStatus(activeStore.id, opt.id);
+                  }}
                   aria-pressed={active}
                   title={opt.label}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 ${
@@ -454,6 +494,24 @@ export function SellerDashboardView({
               );
             })}
           </div>
+
+          {(activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused')) === 'paused' && (
+            <button
+              type="button"
+              onClick={() => {
+                setBreakUntilInput(activeStore.break_until ?? '');
+                setBreakTimeError('');
+                setBreakModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors whitespace-nowrap"
+              title={t('editBreakTimeBtn')}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {activeStore.break_until
+                ? formatBreakReturnLabel(activeStore, language)
+                : t('editBreakTimeBtn')}
+            </button>
+          )}
 
           <DropdownMenu
             trigger={
@@ -1225,32 +1283,124 @@ export function SellerDashboardView({
             />
           </div>
 
-          <div>
-            <label htmlFor="set-hours" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t('operatingHoursLabel')}
-            </label>
-            <input
-              id="set-hours"
-              type="text"
-              value={settingsHours}
-              onChange={(e) => setSettingsHours(e.target.value)}
-              placeholder={t('operatingHoursPlaceholder')}
-              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-            />
-          </div>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  {t('operatingHoursLabel')}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t('weeklyHoursSub')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mon = settingsSchedule.Mon;
+                    setSettingsSchedule((prev) => ({
+                      ...prev,
+                      Mon: { ...mon },
+                      Tue: { ...mon },
+                      Wed: { ...mon },
+                      Thu: { ...mon },
+                      Fri: { ...mon },
+                    }));
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 rounded-lg transition-colors"
+                >
+                  {t('copyDayToWeekdaysBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const source =
+                      DAYS_SUN_TO_SAT.map((d) => settingsSchedule[d]).find((s) => s.is_open) ??
+                      settingsSchedule.Mon;
+                    setSettingsSchedule((prev) => {
+                      const next = { ...prev };
+                      for (const day of DAYS_SUN_TO_SAT) {
+                        next[day] = { ...source };
+                      }
+                      return next;
+                    });
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t('copyDayToAllBtn')}
+                </button>
+              </div>
+            </div>
 
-          <div>
-            <label htmlFor="set-break-note" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t('breakNoteLabel')}
-            </label>
-            <input
-              id="set-break-note"
-              type="text"
-              value={settingsBreakNote}
-              onChange={(e) => setSettingsBreakNote(e.target.value)}
-              placeholder={t('breakNotePlaceholder')}
-              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-            />
+            <div className="divide-y divide-slate-200/80 dark:divide-slate-700/80 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden">
+              {DAYS_SUN_TO_SAT.map((day: DayOfWeek) => {
+                const entry = settingsSchedule[day];
+                return (
+                  <div
+                    key={day}
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-[130px]">
+                      <span className="w-10 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        {translateWeekday(language, day)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettingsSchedule((prev) => ({
+                            ...prev,
+                            [day]: { ...prev[day], is_open: !prev[day].is_open },
+                          }))
+                        }
+                        aria-pressed={entry.is_open}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                          entry.is_open
+                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {entry.is_open ? t('dayOpenBadge') : t('dayClosedBadge')}
+                      </button>
+                    </div>
+
+                    {entry.is_open ? (
+                      <div className="flex items-center gap-2 text-xs">
+                        <input
+                          type="time"
+                          aria-label={`${translateWeekday(language, day)} open time`}
+                          value={entry.open_time}
+                          onChange={(e) =>
+                            setSettingsSchedule((prev) => ({
+                              ...prev,
+                              [day]: { ...prev[day], open_time: e.target.value },
+                            }))
+                          }
+                          className="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                        <span className="text-slate-400 font-bold">–</span>
+                        <input
+                          type="time"
+                          aria-label={`${translateWeekday(language, day)} close time`}
+                          value={entry.close_time}
+                          onChange={(e) =>
+                            setSettingsSchedule((prev) => ({
+                              ...prev,
+                              [day]: { ...prev[day], close_time: e.target.value },
+                            }))
+                          }
+                          className="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-400 dark:text-slate-500 italic">
+                        {t('dayClosedBadge')}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1589,6 +1739,127 @@ export function SellerDashboardView({
                   {pendingBatchAction === 'verify'
                     ? t('batchVerifyConfirmBtn')
                     : t('batchReadyConfirmBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Break Time Reminder Modal — prompts seller when going on Short Break without a return time */}
+      {breakModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('breakTimeModalTitle')}
+          onClick={() => setBreakModalOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                  <Coffee className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  {t('breakTimeModalTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBreakModalOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label={t('closeBtn')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t('breakTimeModalDesc')}
+              </p>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  {t('breakTimePresetsLabel')}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { mins: 15, label: t('breakPreset15m') },
+                      { mins: 30, label: t('breakPreset30m') },
+                      { mins: 60, label: t('breakPreset1h') },
+                      { mins: 120, label: t('breakPreset2h') },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.mins}
+                      type="button"
+                      onClick={() => {
+                        setBreakUntilInput(addMinutesToTime24(preset.mins));
+                        setBreakTimeError('');
+                      }}
+                      className="px-3 py-2 text-xs font-bold rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="break-until-time-input"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  {t('breakTimeUntilLabel')}
+                </label>
+                <input
+                  id="break-until-time-input"
+                  type="time"
+                  value={breakUntilInput}
+                  onChange={(e) => {
+                    setBreakUntilInput(e.target.value);
+                    if (e.target.value) setBreakTimeError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              {breakTimeError && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{breakTimeError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setBreakModalOpen(false)}
+                  className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl"
+                >
+                  {t('cancelBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanTime = breakUntilInput.trim();
+                    if (!cleanTime) {
+                      setBreakTimeError(t('breakTimeMissingWarn'));
+                      return;
+                    }
+                    onSetStoreStatus(activeStore.id, 'paused', cleanTime);
+                    setBreakModalOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all active:scale-95"
+                >
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('confirmBreakTimeBtn')}
                 </button>
               </div>
             </div>
