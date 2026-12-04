@@ -1,4 +1,4 @@
-import { translateWeekday } from '../data/i18n';
+import { getTranslation, translateWeekday } from '../data/i18n';
 import type {
   AchievementBadge,
   AIReceiptScanResult,
@@ -1532,6 +1532,28 @@ export function addMinutesToTime24(minutesToAdd: number, now = new Date()): stri
   const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
   const mm = String(wrapped % 60).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+export function buildGroupedUniversityOptions(
+  campuses: readonly string[],
+  customUniversities: CustomUniversity[] = [],
+  language: Language = 'en'
+): Array<{ value: string; label: string; group: string }> {
+  const publicLabel = getTranslation(language, 'uniSectorPublic');
+  const privateLabel = getTranslation(language, 'uniSectorPrivate');
+  const publicOpts: Array<{ value: string; label: string; group: string }> = [];
+  const privateOpts: Array<{ value: string; label: string; group: string }> = [];
+
+  for (const uni of campuses) {
+    const clean = uni.trim();
+    if (!clean) continue;
+    if (getUniversitySector(clean, customUniversities) === 'public') {
+      publicOpts.push({ value: clean, label: clean, group: publicLabel });
+    } else {
+      privateOpts.push({ value: clean, label: clean, group: privateLabel });
+    }
+  }
+  return [...publicOpts, ...privateOpts];
 }
 
 export function formatBreakReturnLabel(

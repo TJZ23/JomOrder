@@ -1,14 +1,16 @@
 import { AlertCircle, CheckCircle2, GraduationCap, KeyRound, PlusCircle, ShieldCheck, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import type { Language, UserProfile, UserRole } from '../types/jomorder';
-import { isMalaysianStudentEmail } from '../utils/commerce';
+import type { CustomUniversity, Language, UserProfile, UserRole } from '../types/jomorder';
+import { buildGroupedUniversityOptions, isMalaysianStudentEmail } from '../utils/commerce';
+import { FilterDropdown } from './FilterDropdown';
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode: 'signin' | 'signup';
   campuses?: string[];
+  customUniversities?: CustomUniversity[];
   language: Language;
   onClose: () => void;
   onSignIn: (email: string, password: string) => { ok: boolean; error?: string; user?: UserProfile };
@@ -29,6 +31,7 @@ export function AuthModal({
   isOpen,
   initialMode,
   campuses,
+  customUniversities = [],
   language,
   onClose,
   onSignIn,
@@ -39,6 +42,10 @@ export function AuthModal({
 }: AuthModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
+  const universityOptions = useMemo(
+    () => buildGroupedUniversityOptions(campusList, customUniversities, language),
+    [campusList, customUniversities, language]
+  );
   const [mode, setMode] = useState<'signin' | 'signup' | 'otp'>(initialMode);
   const [error, setError] = useState('');
 
@@ -318,31 +325,30 @@ export function AuthModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="signup-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    {t('primaryCampusLabel')}
-                  </label>
-                  <select
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label htmlFor="signup-campus" className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                      {t('primaryCampusLabel')}
+                    </label>
+                    {onOpenRequestUniversity && (
+                      <button
+                        type="button"
+                        onClick={onOpenRequestUniversity}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                        title={t('schoolMissingRequestHint')}
+                      >
+                        <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        {t('requestUniBtn')}
+                      </button>
+                    )}
+                  </div>
+                  <FilterDropdown
                     id="signup-campus"
+                    label={t('primaryCampusLabel')}
+                    variant="form"
                     value={campus}
-                    onChange={(e) => setCampus(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  >
-                    {campusList.map((uni) => (
-                      <option key={uni} value={uni}>
-                        {uni}
-                      </option>
-                    ))}
-                  </select>
-                  {onOpenRequestUniversity && (
-                    <button
-                      type="button"
-                      onClick={onOpenRequestUniversity}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline text-left"
-                    >
-                      <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                      {t('schoolMissingRequestHint')}
-                    </button>
-                  )}
+                    onChange={(val) => setCampus(val)}
+                    options={universityOptions}
+                  />
                 </div>
 
                 <div>

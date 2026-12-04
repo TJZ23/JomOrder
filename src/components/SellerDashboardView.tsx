@@ -49,6 +49,7 @@ import {
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
   AdSlotBooking,
+  CustomUniversity,
   DayOfWeek,
   Language,
   Order,
@@ -63,6 +64,7 @@ import type {
 import {
   DAYS_SUN_TO_SAT,
   addMinutesToTime24,
+  buildGroupedUniversityOptions,
   buildSellerOrderWhatsAppMessage,
   buildWhatsAppUrl,
   computeSellerMetrics,
@@ -82,6 +84,7 @@ import {
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { DailySalesModal } from './DailySalesModal';
+import { FilterDropdown } from './FilterDropdown';
 import { PrepSheetTab } from './PrepSheetTab';
 import { ProductEditorModal } from './ProductEditorModal';
 import { ProductImage } from './ProductImage';
@@ -95,6 +98,7 @@ interface SellerDashboardViewProps {
   orders: Order[];
   prepCheckedIds: Record<string, boolean>;
   campuses?: string[];
+  customUniversities?: CustomUniversity[];
   language: Language;
   onSetStoreStatus: (storeId: number, status: StoreStatus, breakUntil?: string) => void;
   adBookings: AdSlotBooking[];
@@ -155,6 +159,7 @@ export function SellerDashboardView({
   orders,
   prepCheckedIds,
   campuses,
+  customUniversities = [],
   language,
   onSetStoreStatus,
   adBookings,
@@ -181,6 +186,10 @@ export function SellerDashboardView({
 }: SellerDashboardViewProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
+  const universityOptions = useMemo(
+    () => buildGroupedUniversityOptions(campusList, customUniversities, language),
+    [campusList, customUniversities, language]
+  );
 
   const [activeTab, setActiveTab] = useState<StudioTab>('orders');
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'All'>('All');
@@ -423,18 +432,17 @@ export function SellerDashboardView({
               </span>
             ) : null}
             {stores.length > 1 && (
-              <select
-                value={activeStore.id}
-                onChange={(e) => onSelectStore(Number(e.target.value))}
-                aria-label={t('navSellerPos')}
-                className="px-2.5 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              >
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.store_name}
-                  </option>
-                ))}
-              </select>
+              <FilterDropdown
+                id="seller-active-store-select"
+                label={t('navSellerPos')}
+                value={String(activeStore.id)}
+                onChange={(val) => onSelectStore(Number(val))}
+                maxWidthClass="max-w-[220px]"
+                options={stores.map((s) => ({
+                  value: String(s.id),
+                  label: s.store_name,
+                }))}
+              />
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1166,35 +1174,33 @@ export function SellerDashboardView({
             </div>
 
             <div>
-              <label htmlFor="set-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {t('universityCampusLabel')}
-              </label>
-              <select
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="set-campus" className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  {t('universityCampusLabel')}
+                </label>
+                {onOpenRequestUniversity && (
+                  <button
+                    type="button"
+                    onClick={onOpenRequestUniversity}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                    title={t('schoolMissingRequestHint')}
+                  >
+                    <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    {t('requestUniBtn')}
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
                 id="set-campus"
+                label={t('universityCampusLabel')}
+                variant="form"
                 value={settingsCampus}
-                onChange={(e) => {
-                  const nextCampus = e.target.value;
+                onChange={(nextCampus) => {
                   setSettingsCampus(nextCampus);
                   setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
                 }}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-              >
-                {campusList.map((uni) => (
-                  <option key={uni} value={uni}>
-                    {uni}
-                  </option>
-                ))}
-              </select>
-              {onOpenRequestUniversity && (
-                <button
-                  type="button"
-                  onClick={onOpenRequestUniversity}
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-                >
-                  <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  {t('schoolMissingRequestHint')}
-                </button>
-              )}
+                options={universityOptions}
+              />
             </div>
           </div>
 
@@ -1203,35 +1209,37 @@ export function SellerDashboardView({
               <label htmlFor="set-vendor-type" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t('vendorTypeLabel')}
               </label>
-              <select
+              <FilterDropdown
                 id="set-vendor-type"
+                label={t('vendorTypeLabel')}
+                variant="form"
                 value={settingsVendorType}
-                onChange={(e) => setSettingsVendorType(e.target.value as VendorType)}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-              >
-                <option value="Student Merchant">{translateVendorType(language, 'Student Merchant')}</option>
-                <option value="Campus Partner / Cottage Business">
-                  {translateVendorType(language, 'Campus Partner / Cottage Business')}
-                </option>
-              </select>
+                onChange={(val) => setSettingsVendorType(val as VendorType)}
+                options={[
+                  { value: 'Student Merchant', label: translateVendorType(language, 'Student Merchant') },
+                  {
+                    value: 'Campus Partner / Cottage Business',
+                    label: translateVendorType(language, 'Campus Partner / Cottage Business'),
+                  },
+                ]}
+              />
             </div>
 
             <div>
               <label htmlFor="set-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t('categoryLabel')}
               </label>
-              <select
+              <FilterDropdown
                 id="set-category"
+                label={t('categoryLabel')}
+                variant="form"
                 value={settingsCategory}
-                onChange={(e) => setSettingsCategory(e.target.value as StoreCategory)}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {translateStoreCategory(language, cat)}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSettingsCategory(val as StoreCategory)}
+                options={CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: translateStoreCategory(language, cat),
+                }))}
+              />
             </div>
           </div>
 

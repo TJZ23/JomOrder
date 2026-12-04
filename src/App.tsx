@@ -243,6 +243,7 @@ export default function App() {
             orders={orders}
             prepCheckedIds={prepCheckedIds}
             campuses={availableCampuses}
+            customUniversities={customUniversities}
             language={language}
             onSetStoreStatus={setStoreStatus}
             adBookings={adBookings}
@@ -345,6 +346,7 @@ export default function App() {
         isOpen={authModalOpen}
         initialMode={authInitialMode}
         campuses={availableCampuses}
+        customUniversities={customUniversities}
         language={language}
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signIn}
@@ -359,6 +361,7 @@ export default function App() {
         isOpen={createStoreModalOpen}
         currentUser={currentUser}
         campuses={availableCampuses}
+        customUniversities={customUniversities}
         language={language}
         onClose={() => setCreateStoreModalOpen(false)}
         onCreateStore={createStore}

@@ -1,15 +1,17 @@
 import { AlertCircle, PlusCircle, Sparkles, Store as StoreIcon, Upload, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getTranslation, translateStoreCategory, translateVendorType } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
-import type { Language, Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
-import { getCampusDefaultPickupSpots } from '../utils/commerce';
+import type { CustomUniversity, Language, Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
+import { buildGroupedUniversityOptions, getCampusDefaultPickupSpots } from '../utils/commerce';
+import { FilterDropdown } from './FilterDropdown';
 
 interface CreateStoreModalProps {
   isOpen: boolean;
   currentUser: UserProfile | null;
   campuses?: string[];
+  customUniversities?: CustomUniversity[];
   language: Language;
   onClose: () => void;
   onCreateStore: (input: {
@@ -42,6 +44,7 @@ export function CreateStoreModal({
   isOpen,
   currentUser,
   campuses,
+  customUniversities = [],
   language,
   onClose,
   onCreateStore,
@@ -51,19 +54,23 @@ export function CreateStoreModal({
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const campusList = campuses && campuses.length > 0 ? campuses : [...MALAYSIAN_UNIVERSITIES];
   const initialCampus = currentUser?.campus || campusList[0] || MALAYSIAN_UNIVERSITIES[0];
-  const isInitialListed = campusList.includes(initialCampus);
+  const safeInitialCampus = campusList.includes(initialCampus)
+    ? initialCampus
+    : campusList[0] || MALAYSIAN_UNIVERSITIES[0];
+  const universityOptions = useMemo(
+    () => buildGroupedUniversityOptions(campusList, customUniversities, language),
+    [campusList, customUniversities, language]
+  );
 
   const [storeName, setStoreName] = useState('');
-  const [selectedCampusOption, setSelectedCampusOption] = useState<string>(
-    isInitialListed ? initialCampus : (campusList[0] || MALAYSIAN_UNIVERSITIES[0])
-  );
+  const [selectedCampusOption, setSelectedCampusOption] = useState<string>(safeInitialCampus);
   const [vendorType, setVendorType] = useState<VendorType>('Student Merchant');
   const [category, setCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
   const [tagline, setTagline] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const [pickupLocationsText, setPickupLocationsText] = useState(() =>
-    getCampusDefaultPickupSpots(initialCampus).join(', ')
+    getCampusDefaultPickupSpots(safeInitialCampus).join(', ')
   );
   const [pickupsEditedManually, setPickupsEditedManually] = useState(false);
   const [basePrepMinutes, setBasePrepMinutes] = useState('8');
@@ -235,36 +242,34 @@ export function CreateStoreModal({
             </div>
 
             <div>
-              <label htmlFor="create-store-campus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {t('universityCampusLabel')}
-              </label>
-              <select
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="create-store-campus" className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  {t('universityCampusLabel')}
+                </label>
+                {onOpenRequestUniversity && (
+                  <button
+                    type="button"
+                    onClick={onOpenRequestUniversity}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                    title={t('schoolMissingRequestHint')}
+                  >
+                    <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    {t('requestUniBtn')}
+                  </button>
+                )}
+              </div>
+              <FilterDropdown
                 id="create-store-campus"
+                label={t('universityCampusLabel')}
+                variant="form"
                 value={selectedCampusOption}
-                onChange={(e) => {
-                  const nextOption = e.target.value;
+                onChange={(nextOption) => {
                   setSelectedCampusOption(nextOption);
                   setPickupsEditedManually(false);
                   setPickupLocationsText(getCampusDefaultPickupSpots(nextOption).join(', '));
                 }}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              >
-                {campusList.map((uni) => (
-                  <option key={uni} value={uni}>
-                    {uni}
-                  </option>
-                ))}
-              </select>
-              {onOpenRequestUniversity && (
-                <button
-                  type="button"
-                  onClick={onOpenRequestUniversity}
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-                >
-                  <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  {t('schoolMissingRequestHint')}
-                </button>
-              )}
+                options={universityOptions}
+              />
             </div>
           </div>
 
@@ -273,35 +278,37 @@ export function CreateStoreModal({
               <label htmlFor="create-store-vtype" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t('vendorTypeLabel')}
               </label>
-              <select
+              <FilterDropdown
                 id="create-store-vtype"
+                label={t('vendorTypeLabel')}
+                variant="form"
                 value={vendorType}
-                onChange={(e) => setVendorType(e.target.value as VendorType)}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              >
-                <option value="Student Merchant">{translateVendorType(language, 'Student Merchant')}</option>
-                <option value="Campus Partner / Cottage Business">
-                  {translateVendorType(language, 'Campus Partner / Cottage Business')}
-                </option>
-              </select>
+                onChange={(val) => setVendorType(val as VendorType)}
+                options={[
+                  { value: 'Student Merchant', label: translateVendorType(language, 'Student Merchant') },
+                  {
+                    value: 'Campus Partner / Cottage Business',
+                    label: translateVendorType(language, 'Campus Partner / Cottage Business'),
+                  },
+                ]}
+              />
             </div>
 
             <div>
               <label htmlFor="create-store-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t('categoryLabel')}
               </label>
-              <select
+              <FilterDropdown
                 id="create-store-category"
+                label={t('categoryLabel')}
+                variant="form"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as StoreCategory)}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {translateStoreCategory(language, cat)}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as StoreCategory)}
+                options={CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: translateStoreCategory(language, cat),
+                }))}
+              />
             </div>
           </div>
 
