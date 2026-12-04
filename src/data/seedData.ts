@@ -1,4 +1,5 @@
 import type {
+  AdSlotBooking,
   Order,
   Product,
   Review,
@@ -212,6 +213,7 @@ export const SEED_USERS: UserProfile[] = [
     campus: 'Universiti Malaya (UM)',
     is_verified: true,
     is_student: true,
+    pro_plan: 'pro_annual',
     created_at: '2026-11-15T09:00:00.000Z',
   },
   {
@@ -224,6 +226,7 @@ export const SEED_USERS: UserProfile[] = [
     campus: 'Universiti Teknologi MARA (UiTM)',
     is_verified: true,
     is_student: false,
+    pro_plan: 'pro_monthly',
     created_at: '2026-11-16T08:00:00.000Z',
   },
   {
@@ -271,7 +274,10 @@ export const SEED_STORES: Store[] = [
     duitnow_qr_url: generateDuitNowQrDataUrl("Chloe's Matcha & Bakes", 'MY-CHLOE-0701'),
     bank_details: 'Maybank 164289001122 - Chloe Tan',
     is_open: true,
+    store_status: 'open',
+    operating_hours: 'Mon–Fri 9:00 AM – 6:00 PM · Sat 10:00 AM – 2:00 PM',
     is_pro_member: true,
+    pro_plan: 'pro_annual',
     weekly_sales: [
       { day: 'Mon', amount_rm: 140 },
       { day: 'Tue', amount_rm: 210 },
@@ -305,8 +311,12 @@ export const SEED_STORES: Store[] = [
     base_prep_time_minutes: 5,
     duitnow_qr_url: generateDuitNowQrDataUrl('Dapur Mak Cik Salmah', 'MY-SALMAH-0502'),
     bank_details: 'CIMB 701122334455 - Salmah Binti Yusof',
-    is_open: true,
+    is_open: false,
+    store_status: 'paused',
+    operating_hours: 'Daily 10:30 AM – 7:00 PM (hot batch every 30 mins)',
+    break_note: 'Resting until 3:00 PM — back for the evening batch!',
     is_pro_member: true,
+    pro_plan: 'pro_monthly',
     weekly_sales: [
       { day: 'Mon', amount_rm: 260 },
       { day: 'Tue', amount_rm: 310 },
@@ -340,6 +350,8 @@ export const SEED_STORES: Store[] = [
     duitnow_qr_url: generateDuitNowQrDataUrl('Hafiz Dorm Thrift', 'MY-HAFIZ-0903'),
     bank_details: 'Public Bank 481290007712 - Hafiz Rahman',
     is_open: true,
+    store_status: 'open',
+    operating_hours: 'Tue–Sat 12:00 PM – 5:00 PM',
     is_pro_member: false,
     weekly_sales: [
       { day: 'Mon', amount_rm: 85 },
@@ -579,6 +591,25 @@ export const SEED_ORDERS: Order[] = [
     },
     has_review: true,
     created_at: '2026-11-30T16:20:00.000Z',
+  },
+];
+
+/** Pro product-ad slot bookings (max 2 per store, 7-day run, 1-day cooldown, 4 per month). */
+export const SEED_AD_BOOKINGS: AdSlotBooking[] = [
+  {
+    store_id: 1,
+    product_id: 101,
+    posted_at: '2026-11-28T10:00:00.000Z',
+  },
+  {
+    store_id: 1,
+    product_id: 102,
+    posted_at: '2026-11-28T10:05:00.000Z',
+  },
+  {
+    store_id: 2,
+    product_id: 201,
+    posted_at: '2026-11-29T09:00:00.000Z',
   },
 ];
 

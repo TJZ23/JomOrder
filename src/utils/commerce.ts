@@ -1329,3 +1329,50 @@ export function getStoreWeeklyChartPoints(
     };
   });
 }
+
+/* ---------- Pro Product Ad Slot rules ---------- */
+export interface AdSlotBooking {
+  store_id: number;
+  product_id: number;
+  posted_at: string;
+}
+
+export const PRO_AD_MAX_PER_STORE = 2;
+export const PRO_AD_SLOT_DAYS = 7;
+export const PRO_AD_COOLDOWN_DAYS = 1;
+export const PRO_AD_MAX_PER_MONTH = 4;
+
+export function canBookProAdSlot(
+  bookings: AdSlotBooking[],
+  storeId: number,
+  productId: number,
+  now = new Date()
+): { ok: boolean; reason: 'active_limit' | 'monthly_limit' | 'cooldown' | null } {
+  const storeBookings = bookings.filter((b) => b.store_id === storeId);
+  if (storeBookings.length >= PRO_AD_MAX_PER_STORE) {
+    return { ok: false, reason: 'active_limit' };
+  }
+  // Monthly cap: at most N ads posted within the trailing 30 days (4-week window)
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const recentCount = storeBookings.filter((b) => new Date(b.posted_at) >= monthAgo).length;
+  if (recentCount >= PRO_AD_MAX_PER_MONTH) {
+    return { ok: false, reason: 'monthly_limit' };
+  }
+  // Cooldown: after an ad's 7-day run expires, the store must wait 1 day before
+  // booking a new slot. A second concurrent ad is allowed while the first is
+  // still running (up to the 2-active cap), but once a slot's run + cooldown
+  // window is still open for that product, renewals of it are the only option.
+  const last = storeBookings
+    .map((b) => new Date(b.posted_at))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (last) {
+    const runEnd = new Date(last.getTime() + PRO_AD_SLOT_DAYS * 24 * 60 * 60 * 1000);
+    const cooldownEnd = new Date(runEnd.getTime() + PRO_AD_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
+    if (now < runEnd) {
+      // previous slot still running → a second concurrent ad is fine (cap 2)
+    } else if (now < cooldownEnd && !storeBookings.some((b) => b.product_id === productId)) {
+      return { ok: false, reason: 'cooldown' };
+    }
+  }
+  return { ok: true, reason: null };
+}

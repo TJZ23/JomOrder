@@ -1,12 +1,15 @@
 import {
   ArrowLeft,
+  ArrowRight,
   BadgeCheck,
   Camera,
   ChevronDown,
   Clock,
+  Coffee,
   Crown,
   MapPin,
   Minus,
+  MoonStar,
   Phone,
   Plus,
   Share2,
@@ -15,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslation, translateProductTag, translateVendorType } from '../data/i18n';
-import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store } from '../types/jomorder';
+import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store, StoreStatus } from '../types/jomorder';
 import {
   computeCartSummary,
   computeDynamicQueueEta,
@@ -59,6 +62,7 @@ export function StorefrontView({
 }: StorefrontViewProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+  const storeStatus: StoreStatus = store.store_status ?? (store.is_open ? 'open' : 'paused');
 
   const storeProducts = products.filter((p) => p.store_id === store.id);
   const storeReviews = reviews.filter((r) => r.store_id === store.id);
@@ -115,10 +119,18 @@ export function StorefrontView({
             <span>{translateVendorType(language, store.vendor_type)}</span>
             <span
               className={`px-2.5 py-0.5 rounded-full font-bold ${
-                store.is_open ? 'bg-white/20 text-white' : 'bg-rose-500/80 text-white'
+                storeStatus === 'open'
+                  ? 'bg-white/20 text-white'
+                  : storeStatus === 'paused'
+                    ? 'bg-amber-400/90 text-slate-950'
+                    : 'bg-rose-500/80 text-white'
               }`}
             >
-              {store.is_open ? t('statusSelfPickupOpen') : t('shopPaused')}
+              {storeStatus === 'open'
+                ? t('statusSelfPickupOpen')
+                : storeStatus === 'paused'
+                  ? t('statusBreakShort')
+                  : t('statusClosedShort')}
             </span>
             {avgRating && (
               <span className="inline-flex items-center gap-1 font-bold text-amber-200">
@@ -147,7 +159,33 @@ export function StorefrontView({
             <span className="inline-flex items-center gap-1.5 font-mono">
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />+{store.seller_phone}
             </span>
+            {store.operating_hours && (
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                {store.operating_hours}
+              </span>
+            )}
           </div>
+
+          {/* Break note banner when the store is on short break */}
+          {storeStatus === 'paused' && store.break_note && (
+            <div className="mt-2.5 rounded-2xl bg-amber-400/20 border border-amber-300/40 px-4 py-2.5 text-xs font-semibold text-amber-100 flex items-center gap-2">
+              <Coffee className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                <span className="font-extrabold">{t('statusBreakShort')} · </span>
+                {store.break_note}
+              </span>
+            </div>
+          )}
+          {storeStatus === 'closed' && (
+            <div className="mt-2.5 rounded-2xl bg-rose-500/15 border border-rose-300/40 px-4 py-2.5 text-xs font-semibold text-rose-100 flex items-center gap-2">
+              <MoonStar className="w-3.5 h-3.5 text-rose-300 shrink-0" aria-hidden="true" />
+              <span>
+                <span className="font-extrabold">{t('statusClosedShort')} · </span>
+                {t('closedUntilTomorrowNote')}
+              </span>
+            </div>
+          )}
 
           {/* Collapsible pickup/queue info */}
           <div className="mt-4 rounded-2xl bg-slate-950/25 border border-white/15 overflow-hidden">
@@ -278,9 +316,15 @@ export function StorefrontView({
                     </span>
                   </div>
 
-                  {!store.is_open ? (
-                    <span className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold">
-                      {t('shopPaused')}
+                  {storeStatus !== 'open' ? (
+                    <span
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                        storeStatus === 'paused'
+                          ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {storeStatus === 'paused' ? t('statusBreakShort') : t('statusClosedShort')}
                     </span>
                   ) : soldOut ? (
                     <button
@@ -403,8 +447,9 @@ export function StorefrontView({
               </div>
             </button>
 
-            <Button variant="accent" size="sm" onClick={onOpenCheckout}>
+            <Button variant="accent" size="lg" onClick={onOpenCheckout} className="shrink-0">
               {t('checkoutBtn')}
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
         </div>

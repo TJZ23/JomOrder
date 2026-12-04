@@ -11,14 +11,17 @@ import {
   Edit3,
   Eye,
   Handshake,
+  History,
   Lock,
   MessageCircle,
   Minus,
   MoreHorizontal,
   Package,
+  Pause,
   Plus,
   PlusCircle,
   Power,
+  PowerOff,
   Receipt,
   Search,
   Settings,
@@ -43,12 +46,14 @@ import {
 } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
+  AdSlotBooking,
   Language,
   Order,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  StoreStatus,
   VendorType,
 } from '../types/jomorder';
 import {
@@ -81,7 +86,10 @@ interface SellerDashboardViewProps {
   prepCheckedIds: Record<string, boolean>;
   campuses?: string[];
   language: Language;
-  onToggleStoreOpen: (storeId: number) => void;
+  onSetStoreStatus: (storeId: number, status: StoreStatus) => void;
+  adBookings: AdSlotBooking[];
+  onBookAdSlot: (storeId: number, productId: number, productName: string) => void;
+  onCancelAdSlot: (storeId: number, productId: number) => void;
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
   onUpdateOrderStatus: (orderId: number, status: OrderStatus) => void;
   onCompleteSellerHandover: (orderId: number) => void;
@@ -139,7 +147,10 @@ export function SellerDashboardView({
   prepCheckedIds,
   campuses,
   language,
-  onToggleStoreOpen,
+  onSetStoreStatus,
+  adBookings,
+  onBookAdSlot,
+  onCancelAdSlot,
   onUpdateStore,
   onUpdateOrderStatus,
   onCompleteSellerHandover,
@@ -179,6 +190,8 @@ export function SellerDashboardView({
   const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [settingsTagline, setSettingsTagline] = useState('');
   const [settingsAnnouncement, setSettingsAnnouncement] = useState('');
+  const [settingsHours, setSettingsHours] = useState('');
+  const [settingsBreakNote, setSettingsBreakNote] = useState('');
   const [settingsPickups, setSettingsPickups] = useState('');
   const [settingsBasePrep, setSettingsBasePrep] = useState('8');
   const [settingsBank, setSettingsBank] = useState('');
@@ -197,6 +210,8 @@ export function SellerDashboardView({
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
+    setSettingsHours(activeStore.operating_hours ?? '');
+    setSettingsBreakNote(activeStore.break_note ?? '');
     setSettingsPickups(resolveStorePickupLocations(activeStore).join(', '));
     setSettingsBasePrep(String(activeStore.base_prep_time_minutes));
     setSettingsBank(activeStore.bank_details);
@@ -225,10 +240,19 @@ export function SellerDashboardView({
     [products, activeStore]
   );
 
-  const filteredOrders = useMemo(
-    () => filterSellerOrders(storeOrders, statusFilter, searchQuery),
-    [storeOrders, statusFilter, searchQuery]
+  const storeAdBookings = useMemo(
+    () => (activeStore ? adBookings.filter((b) => b.store_id === activeStore.id) : []),
+    [adBookings, activeStore]
   );
+
+  const [showOrderHistory, setShowOrderHistory] = useState(false);
+
+  // Completed/rejected orders are history: hidden unless toggled or explicitly filtered
+  const filteredOrders = useMemo(() => {
+    const base = filterSellerOrders(storeOrders, statusFilter, searchQuery);
+    if (showOrderHistory || statusFilter !== 'All') return base;
+    return base.filter((o) => o.status !== 'Completed' && o.status !== 'Rejected');
+  }, [storeOrders, statusFilter, searchQuery, showOrderHistory]);
 
   if (!activeStore) {
     return (
@@ -305,6 +329,8 @@ export function SellerDashboardView({
       category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
       announcement: settingsAnnouncement.trim(),
+      operating_hours: settingsHours.trim(),
+      break_note: settingsBreakNote.trim(),
       pickup_locations: settingsPickups
         .split(',')
         .map((s) => s.trim())
@@ -356,9 +382,17 @@ export function SellerDashboardView({
             </span>
             <span className="text-slate-500 dark:text-slate-400">{activeStore.campus}</span>
             {activeStore.is_pro_member ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-bold">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold ${
+                  activeStore.pro_plan === 'pro_annual'
+                    ? 'bg-gradient-to-r from-amber-200 to-yellow-400 text-slate-950 shadow-[0_0_6px_rgba(251,191,36,0.45)]'
+                    : 'bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300'
+                }`}
+              >
                 <Crown className="w-3 h-3" aria-hidden="true" />
-                {t('proActiveBadge')}
+                {activeStore.pro_plan === 'pro_annual'
+                  ? t('proAnnualActive')
+                  : t('proActiveBadge')}
               </span>
             ) : null}
             {stores.length > 1 && (
@@ -386,18 +420,40 @@ export function SellerDashboardView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onToggleStoreOpen(activeStore.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
-              activeStore.is_open
-                ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
-                : 'bg-rose-50 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-700'
-            }`}
+          {/* 3-state shop status: Open / Short Break / Closed */}
+          <div
+            className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            role="group"
+            aria-label={t('shopStatusLabel')}
           >
-            <Power className="w-3.5 h-3.5" aria-hidden="true" />
-            {activeStore.is_open ? t('pickupOpenBtn') : t('shopPaused')}
-          </button>
+            {(
+              [
+                { id: 'open', label: t('statusOpenShort'), icon: Power, tone: 'bg-emerald-600 text-white shadow-sm' },
+                { id: 'paused', label: t('statusBreakShort'), icon: Pause, tone: 'bg-amber-500 text-slate-950 shadow-sm' },
+                { id: 'closed', label: t('statusClosedShort'), icon: PowerOff, tone: 'bg-rose-600 text-white shadow-sm' },
+              ] as Array<{ id: StoreStatus; label: string; icon: typeof Power; tone: string }>
+            ).map((opt) => {
+              const active = (activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused')) === opt.id;
+              const Icon = opt.icon;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSetStoreStatus(activeStore.id, opt.id)}
+                  aria-pressed={active}
+                  title={opt.label}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 ${
+                    active
+                      ? opt.tone
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:-translate-y-0.5'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
 
           <DropdownMenu
             trigger={
@@ -618,13 +674,13 @@ export function SellerDashboardView({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-2xl transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'grad-brand text-white shadow-md'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 hover:-translate-y-0.5'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+              <Icon className="w-4 h-4" aria-hidden="true" />
               {tab.label}
             </button>
           );
@@ -674,7 +730,7 @@ export function SellerDashboardView({
             </div>
           </div>
 
-          {/* Status Filter Pills */}
+          {/* Status Filter Pills + order-history toggle */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {STATUS_FILTERS.map((st) => {
               const active = statusFilter === st;
@@ -693,6 +749,21 @@ export function SellerDashboardView({
                 </button>
               );
             })}
+            {statusFilter === 'All' && (
+              <button
+                type="button"
+                onClick={() => setShowOrderHistory((prev) => !prev)}
+                aria-pressed={showOrderHistory}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ml-auto transition-colors ${
+                  showOrderHistory
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('orderHistoryTitle')}
+              </button>
+            )}
           </div>
 
           {/* Order Cards */}
@@ -1154,6 +1225,34 @@ export function SellerDashboardView({
             />
           </div>
 
+          <div>
+            <label htmlFor="set-hours" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {t('operatingHoursLabel')}
+            </label>
+            <input
+              id="set-hours"
+              type="text"
+              value={settingsHours}
+              onChange={(e) => setSettingsHours(e.target.value)}
+              placeholder={t('operatingHoursPlaceholder')}
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="set-break-note" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {t('breakNoteLabel')}
+            </label>
+            <input
+              id="set-break-note"
+              type="text"
+              value={settingsBreakNote}
+              onChange={(e) => setSettingsBreakNote(e.target.value)}
+              placeholder={t('breakNotePlaceholder')}
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label htmlFor="set-pickups" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1250,6 +1349,94 @@ export function SellerDashboardView({
               onChange={(e) => setSettingsBank(e.target.value)}
               className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
             />
+          </div>
+
+          {/* Pro Product Ad slots (Pro merchants only) */}
+          <div className="rounded-2xl border border-amber-300/60 dark:border-amber-500/40 bg-amber-50/60 dark:bg-amber-500/10 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('adSlotManagerTitle')}
+              </span>
+              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                {t('adSlotRulesLabel')}
+              </span>
+            </div>
+
+            {!activeStore.is_pro_member ? (
+              <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300/90">
+                {t('adSlotProOnlyNote')}
+              </p>
+            ) : (
+              <>
+                {storeAdBookings.length > 0 && (
+                  <div className="space-y-1.5">
+                    {storeAdBookings.map((b) => {
+                      const product = storeProducts.find((p) => p.id === b.product_id);
+                      return (
+                        <div
+                          key={`${b.store_id}-${b.product_id}`}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2"
+                        >
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {product?.name ?? `#${b.product_id}`}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                              {t('adSlotDaysLeftPrefix')}{' '}
+                              {Math.max(
+                                0,
+                                Math.ceil(
+                                  (new Date(b.posted_at).getTime() +
+                                    7 * 24 * 60 * 60 * 1000 -
+                                    Date.now()) /
+                                    (24 * 60 * 60 * 1000)
+                                )
+                              )}{' '}
+                              {t('adSlotDaysSuffix')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onCancelAdSlot(activeStore.id, b.product_id)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                            >
+                              {t('reviewDeleteBtn')}
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {storeProducts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                      {t('adSlotBookFromLabel')}
+                    </span>
+                    {storeProducts.map((p) => {
+                      const isBooked = storeAdBookings.some((b) => b.product_id === p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={isBooked}
+                          onClick={() => onBookAdSlot(activeStore.id, p.id, p.name)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                            isBooked
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed line-through'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:-translate-y-0.5'
+                          }`}
+                          title={isBooked ? undefined : t('adSlotBookBtn')}
+                        >
+                          {p.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <div className="pt-2 flex justify-end">

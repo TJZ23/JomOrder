@@ -14,13 +14,15 @@ import {
   Ticket,
   UserRound,
   X,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslation } from '../data/i18n';
-import type { ActivePage, Language, Order, Store, UserProfile } from '../types/jomorder';
+import type { ActivePage, Language, Order, Store, UserNotification, UserProfile } from '../types/jomorder';
 import { resolveUserDisplayedBadge } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { DropdownMenu } from './ui';
+import { NotificationCenterPanel } from './NotificationCenterPanel';
 
 interface NavbarProps {
   activePage: ActivePage;
@@ -30,7 +32,11 @@ interface NavbarProps {
   activeOrderCount: number;
   hasOwnedStores: boolean;
   language: Language;
+  notifications: UserNotification[];
   onSelectLanguage: (lang: Language) => void;
+  onMarkNotificationsRead: (ids?: string[]) => void;
+  onDeleteNotifications: (ids?: string[]) => void;
+  onRestoreNotifications: (ids?: string[]) => void;
   onNavigate: (page: ActivePage) => void;
   onOpenAuth: (initialMode?: 'signin' | 'signup') => void;
   onOpenCreateStore: () => void;
@@ -63,7 +69,11 @@ export function Navbar({
   activeOrderCount,
   hasOwnedStores,
   language,
+  notifications,
   onSelectLanguage,
+  onMarkNotificationsRead,
+  onDeleteNotifications,
+  onRestoreNotifications,
   onNavigate,
   onOpenAuth,
   onOpenCreateStore,
@@ -79,6 +89,8 @@ export function Navbar({
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const userBadge = resolveUserDisplayedBadge(currentUser, stores, orders);
   const isSeller = currentUser?.role === 'seller' || hasOwnedStores;
+  const userProPlan = currentUser?.pro_plan ?? null;
+  const isAnnualPro = userProPlan === 'pro_annual';
 
   const handleSellerAction = () => {
     setMobileMenuOpen(false);
@@ -92,11 +104,28 @@ export function Navbar({
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `px-3 py-2 text-sm font-semibold rounded-2xl transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+    `px-4 py-2.5 text-sm font-bold rounded-2xl transition-all duration-200 whitespace-nowrap shrink-0 flex items-center gap-2 ${
       isActive
-        ? 'grad-brand text-white shadow-sm'
-        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+        ? 'grad-brand text-white shadow-md'
+        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 hover:-translate-y-0.5 active:translate-y-0'
     }`;
+
+  const avatarClass = (size: 'sm' | 'md', plan: string | null | undefined) => {
+    const dimension = size === 'sm' ? 'w-8 h-8 text-xs' : 'w-9 h-9 text-sm';
+    if (plan === 'pro_annual') {
+      return `${dimension} rounded-full flex items-center justify-center font-extrabold shrink-0
+        bg-gradient-to-br from-amber-200 via-yellow-400 to-amber-600 text-slate-950
+        ring-2 ring-amber-300 ring-offset-2 ring-offset-white dark:ring-offset-slate-900
+        shadow-[0_0_10px_rgba(251,191,36,0.55)] hover:shadow-[0_0_16px_rgba(251,191,36,0.8)]`;
+    }
+    if (plan === 'pro_monthly') {
+      return `${dimension} rounded-full flex items-center justify-center font-extrabold shrink-0
+        bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950
+        ring-1 ring-amber-400/70 ring-offset-1 ring-offset-white dark:ring-offset-slate-900
+        shadow-[0_0_6px_rgba(251,191,36,0.35)] hover:shadow-[0_0_10px_rgba(251,191,36,0.55)]`;
+    }
+    return `${dimension} rounded-full grad-brand text-white flex items-center justify-center font-extrabold shrink-0`;
+  };
 
   const demoUserButtonClass = (active: boolean) =>
     `w-full text-left px-3 py-2 text-xs font-semibold rounded-xl transition-colors ${
@@ -112,13 +141,36 @@ export function Navbar({
         <button
           type="button"
           onClick={() => onNavigate('marketplace')}
-          className="flex items-center gap-2 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-2xl"
+          className="group flex items-center gap-2 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-2xl"
         >
-          <span className="w-9 h-9 rounded-2xl grad-brand text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
+          <span
+            className="w-9 h-9 rounded-2xl grad-brand text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0
+              transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:rotate-[-4deg] group-hover:scale-105 group-active:translate-y-0 group-active:rotate-0 group-active:scale-100"
+          >
             JO
           </span>
-          <span className="font-display text-lg font-extrabold tracking-tight grad-brand-text">
-            {t('brandName')}
+          <span className="flex items-center gap-1">
+            <span className="font-display text-lg font-extrabold tracking-tight grad-brand-text transition-transform duration-200 ease-out inline-block group-hover:-translate-y-0.5">
+              {t('brandName')}
+            </span>
+            {userProPlan && (
+              <span
+                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-widest border transition-all duration-200 group-hover:-translate-y-0.5 group-hover:scale-105 ${
+                  isAnnualPro
+                    ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 border-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]'
+                    : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/50'
+                }`}
+                aria-label={
+                  isAnnualPro ? t('proAnnualActive') : t('upgradeProBtn')
+                }
+                title={
+                  isAnnualPro ? t('proAnnualActive') : t('proActiveBadge')
+                }
+              >
+                {isAnnualPro && <Zap className="w-2.5 h-2.5" aria-hidden="true" />}
+                {t(isAnnualPro ? 'proBadgeAnnual' : 'proBadgeMonthly')}
+              </span>
+            )}
           </span>
         </button>
 
@@ -218,7 +270,9 @@ export function Navbar({
             <DropdownMenu
               trigger={
                 <>
-                  <span className="w-8 h-8 rounded-full grad-brand text-white flex items-center justify-center text-xs font-extrabold shrink-0">
+                  <span
+                    className={`${avatarClass('sm', userProPlan)} transition-all duration-200 ease-out group-hover/trigger:-translate-y-0.5 group-hover/trigger:scale-105`}
+                  >
                     {currentUser.full_name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap max-w-[90px] truncate text-sm">
@@ -264,7 +318,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={onOpenSettingsModal}
-                className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors"
+                className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
                 aria-label={t('settingsMenuLabel')}
               >
                 <Settings className="w-4 h-4" aria-hidden="true" />
@@ -272,20 +326,38 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onOpenAuth('signin')}
-                className="px-5 py-2.5 text-sm font-bold text-white grad-brand rounded-2xl hover:opacity-95 transition-opacity shadow-sm"
+                className="px-5 py-2.5 text-sm font-bold text-white grad-brand rounded-2xl hover:opacity-95 shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0"
               >
                 {t('signInJoin')}
               </button>
             </div>
           )}
+
+          {/* Notification bell — far right, next to the account block */}
+          <NotificationCenterPanel
+            notifications={notifications}
+            currentUserId={currentUser?.id ?? null}
+            language={language}
+            onMarkRead={onMarkNotificationsRead}
+            onDelete={onDeleteNotifications}
+            onRestore={onRestoreNotifications}
+          />
         </div>
 
         {/* Mobile triggers */}
         <div className="flex lg:hidden items-center gap-1.5">
+          <NotificationCenterPanel
+            notifications={notifications}
+            currentUserId={currentUser?.id ?? null}
+            language={language}
+            onMarkRead={onMarkNotificationsRead}
+            onDelete={onDeleteNotifications}
+            onRestore={onRestoreNotifications}
+          />
           {currentUser ? (
             <DropdownMenu
               trigger={
-                <span className="w-9 h-9 rounded-full grad-brand text-white flex items-center justify-center text-sm font-extrabold">
+                <span className={avatarClass('md', userProPlan)}>
                   {currentUser.full_name.slice(0, 1).toUpperCase()}
                 </span>
               }
@@ -330,7 +402,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={onOpenSettingsModal}
-                className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0"
                 aria-label={t('settingsMenuLabel')}
               >
                 <Settings className="w-4 h-4" aria-hidden="true" />
@@ -338,7 +410,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onOpenAuth('signin')}
-                className="px-4 py-2 text-sm font-bold text-white grad-brand rounded-2xl shadow-sm"
+                className="px-4 py-2 text-sm font-bold text-white grad-brand rounded-2xl shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0"
               >
                 {t('signInJoin')}
               </button>
@@ -347,7 +419,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >

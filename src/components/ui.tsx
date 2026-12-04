@@ -152,7 +152,7 @@ export function DropdownMenu({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className={triggerClassName}
+        className={`group/trigger transition-all duration-200 ease-out hover:-translate-y-0.5 ${triggerClassName}`}
       >
         {trigger}
       </button>

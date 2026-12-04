@@ -1,6 +1,28 @@
 export type Language = 'en' | 'bm' | 'zh';
 export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
+export type ProPlan = 'pro_monthly' | 'pro_annual';
+export type StoreStatus = 'open' | 'paused' | 'closed';
+
+export interface AdSlotBooking {
+  store_id: number;
+  product_id: number;
+  posted_at: string;
+}
+
+export type NotificationKind = 'order' | 'status' | 'ad' | 'pro' | 'system';
+
+export interface UserNotification {
+  id: string;
+  user_id: string | null;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  detail?: string;
+  created_at: string;
+  read: boolean;
+  deleted_at?: string | null;
+}
 export type VendorType = 'Student Merchant' | 'Campus Partner / Cottage Business';
 export type UniversitySector = 'public' | 'private';
 
@@ -91,6 +113,7 @@ export interface UserProfile {
   campus: string;
   is_verified: boolean;
   is_student: boolean;
+  pro_plan?: ProPlan | null;
   equipped_badge_id?: string | null;
   show_badge?: boolean;
   created_at: string;
@@ -118,7 +141,11 @@ export interface Store {
   duitnow_qr_url: string;
   bank_details: string;
   is_open: boolean;
+  store_status?: StoreStatus;
+  operating_hours?: string;
+  break_note?: string;
   is_pro_member: boolean;
+  pro_plan?: ProPlan | null;
   equipped_badge_id?: string | null;
   show_badge?: boolean;
   weekly_sales?: DailySalePoint[];

@@ -70,11 +70,22 @@ export default function App() {
     batchMarkAllReady,
     togglePrepItem,
     submitReview,
+    updateReview,
+    deleteReview,
     createStore,
     updateStore,
     updateUserBadgePrefs,
     updateStoreBadgePrefs,
     upgradeStoreToPro,
+    upgradeUserToPro,
+    notifications,
+    markNotificationsRead,
+    deleteNotifications,
+    restoreNotifications,
+    adBookings,
+    bookProAdSlot,
+    cancelProAdSlot,
+    setStoreStatus,
     toggleStoreOpen,
     addProduct,
     updateProduct,
@@ -95,6 +106,7 @@ export default function App() {
   const [badgeModalInitialTab, setBadgeModalInitialTab] = useState<'buyer' | 'seller'>('buyer');
   const [shareShopStore, setShareShopStore] = useState<Store | null>(null);
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
+  const [reviewPrefillPhoto, setReviewPrefillPhoto] = useState(false);
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
   const [receiptAutoScan, setReceiptAutoScan] = useState(false);
 
@@ -140,7 +152,11 @@ export default function App() {
         activeOrderCount={activeOrderCount}
         hasOwnedStores={userStores.length > 0}
         language={language}
+        notifications={notifications}
         onSelectLanguage={setLanguage}
+        onMarkNotificationsRead={markNotificationsRead}
+        onDeleteNotifications={deleteNotifications}
+        onRestoreNotifications={restoreNotifications}
         onNavigate={navigateTo}
         onOpenAuth={handleOpenAuth}
         onOpenCreateStore={handleOpenCreateStore}
@@ -159,12 +175,19 @@ export default function App() {
             products={products}
             orders={orders}
             customUniversities={customUniversities}
+            adBookings={adBookings}
             language={language}
+            isSeller={isSellerOrOwner}
+            currentUser={currentUser}
+            myOrders={myOrders}
+            sellerStore={activeSellerStore}
             selectedCampus={selectedCampus}
             onSelectCampus={setSelectedCampus}
             onVisitStore={visitStore}
             onOpenCreateStore={handleOpenCreateStore}
             onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
+            onNavigateMyOrders={() => navigateTo('my-orders')}
+            onOpenSellerPos={() => navigateTo('seller-dashboard')}
           />
         )}
 
@@ -190,12 +213,24 @@ export default function App() {
             myOrders={myOrders}
             allOrders={orders}
             stores={stores}
+            reviews={reviews}
             currentUser={currentUser}
             language={language}
             onExploreMarketplace={() => navigateTo('marketplace')}
             onOpenReceipt={(order) => handleOpenReceipt(order, false)}
-            onOpenReview={(order) => setReviewOrder(order)}
+            onOpenReview={(order, prefillPhoto = false) => {
+              setReviewPrefillPhoto(prefillPhoto);
+              setReviewOrder(order);
+            }}
+            onOpenReviewEdit={(order) => {
+              setReviewPrefillPhoto(false);
+              setReviewOrder(order);
+            }}
             onConfirmBuyerReceipt={confirmBuyerReceipt}
+            onDeleteReview={(orderId) => {
+              const review = reviews.find((r) => r.order_id === orderId);
+              if (review) deleteReview(review.id);
+            }}
           />
         )}
 
@@ -209,7 +244,10 @@ export default function App() {
             prepCheckedIds={prepCheckedIds}
             campuses={availableCampuses}
             language={language}
-            onToggleStoreOpen={toggleStoreOpen}
+            onSetStoreStatus={setStoreStatus}
+            adBookings={adBookings}
+            onBookAdSlot={bookProAdSlot}
+            onCancelAdSlot={cancelProAdSlot}
             onUpdateStore={updateStore}
             onUpdateOrderStatus={(id, status) => updateOrderStatus(id, status)}
             onCompleteSellerHandover={completeSellerHandover}
@@ -375,11 +413,15 @@ export default function App() {
 
       <ProUpgradeModal
         isOpen={proModalOpen}
-        activeStore={activeSellerStore ?? selectedStore}
+        activeStore={activeSellerStore ?? (activePage === 'storefront' ? selectedStore : null)}
         language={language}
         onClose={() => setProModalOpen(false)}
         onUpgradePlan={upgradeStoreToPro}
+        onUpgradeUserPlan={upgradeUserToPro}
         onOpenCreateStore={handleOpenCreateStore}
+        currentUserId={currentUser?.id ?? null}
+        currentUserHasPro={Boolean(currentUser?.pro_plan)}
+        currentUserProPlan={currentUser?.pro_plan ?? null}
       />
 
       <BadgeCenterModal
@@ -398,9 +440,17 @@ export default function App() {
       <ReviewModal
         isOpen={reviewOrder !== null}
         order={reviewOrder}
+        existingReview={
+          reviewOrder?.has_review
+            ? reviews.find((r) => r.order_id === reviewOrder.id) ?? null
+            : null
+        }
         language={language}
+        prefillPhoto={reviewPrefillPhoto}
         onClose={() => setReviewOrder(null)}
         onSubmitReview={submitReview}
+        onUpdateReview={updateReview}
+        onDeleteReview={deleteReview}
       />
 
       <ReceiptLightboxModal
