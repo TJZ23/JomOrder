@@ -1,3 +1,4 @@
+import { translateWeekday } from '../data/i18n';
 import type {
   AchievementBadge,
   AIReceiptScanResult,
@@ -5,17 +6,23 @@ import type {
   CartMap,
   CartNotesMap,
   CompletedBy,
+  CustomUniversity,
   DailyBreakdownOrderEntry,
+  DailyOperatingHours,
   DailySalePoint,
   DailySalesBreakdown,
+  DayOfWeek,
+  Language,
   Order,
   OrderItem,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  UniversitySector,
   UserProfile,
   VendorType,
+  WeeklySchedule,
 } from '../types/jomorder';
 
 export function formatRM(amount: number): string {
@@ -28,7 +35,9 @@ export function isMalaysianStudentEmail(email: string): boolean {
   return (
     normalized.endsWith('.edu.my') ||
     normalized.endsWith('@1utar.my') ||
-    normalized.endsWith('.um.edu.my')
+    normalized.endsWith('.um.edu.my') ||
+    normalized.endsWith('.utm.my') ||
+    normalized.endsWith('@utm.my')
   );
 }
 
@@ -69,15 +78,6 @@ export function buildBuyerOrderWhatsAppMessage(order: Order): string {
 export function extractBankAccountNumber(bankDetails: string): string {
   const match = bankDetails.match(/\d[\d-]{6,}\d/);
   return match ? match[0].replace(/-/g, '') : bankDetails;
-}
-
-export function generatePickupPin(existingOrders: Order[]): string {
-  const usedPins = new Set(existingOrders.map((o) => o.pickup_pin));
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const pin = String(Math.floor(1000 + Math.random() * 9000));
-    if (!usedPins.has(pin)) return pin;
-  }
-  return String(1000 + ((existingOrders.length * 173 + 4821) % 9000));
 }
 
 export interface CartSummary {
@@ -209,7 +209,6 @@ export interface PlaceOrderInput {
   orders: Order[];
   products: Product[];
   nowIso?: string;
-  pickupPinOverride?: string;
 }
 
 export interface PlaceOrderResult {
@@ -230,7 +229,6 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     orders,
     products,
     nowIso,
-    pickupPinOverride,
   } = input;
 
   if (items.length === 0) {
@@ -251,7 +249,6 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
 
   const total_price = Math.round(items.reduce((sum, i) => sum + i.price * i.qty, 0) * 100) / 100;
   const nextId = orders.reduce((maxId, o) => Math.max(maxId, o.id), 103) + 1;
-  const pickup_pin = pickupPinOverride ?? generatePickupPin(orders);
 
   const eta = computeDynamicQueueEta({
     store,
@@ -263,7 +260,6 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
 
   const newOrder: Order = {
     id: nextId,
-    pickup_pin,
     store_id: store.id,
     store_name: store.store_name,
     buyer_id: buyerId,
@@ -693,8 +689,6 @@ export function lookupOrdersByOrderOrPhone(allOrders: Order[], query: string): O
   });
 }
 
-export const lookupOrdersByPinOrPhone = lookupOrdersByOrderOrPhone;
-
 export function suggestProductDetails(productName: string): {
   description: string;
   price: string;
@@ -787,9 +781,14 @@ const CAMPUS_PICKUP_SPOTS: Record<string, string[]> = {
     'KA Block Bus Stop Bench',
     'Sungai Long Main Guardhouse',
   ],
-  'Sunway University / Monash': [
+  'Sunway University': [
     'Sunway University Foyer',
+    'Sunway Geo Walkway',
+    'BRT SunU-Monash Station',
+  ],
+  'Monash University Malaysia': [
     'Monash Campus Walk Canopy',
+    'Monash Building 2 Foyer',
     'BRT SunU-Monash Walkway',
   ],
   "Taylor's University": [
@@ -802,9 +801,74 @@ const CAMPUS_PICKUP_SPOTS: Record<string, string[]> = {
     'Desasiswa Aman Damai Gate',
     'USM Padang Kawad Booth',
   ],
+  'Universiti Kebangsaan Malaysia (UKM)': [
+    'UKM Pusanika Atrium',
+    'Perpustakaan Tun Seri Lanang Steps',
+    'Kolej Pendeta Zaaba Foyer',
+  ],
+  'Universiti Putra Malaysia (UPM)': [
+    'UPM Dewan Putra 2 Walkway',
+    'Perpustakaan Sultan Abdul Samad',
+    'Kolej Canselor Gazebo',
+  ],
+  'Universiti Teknologi Malaysia (UTM)': [
+    'UTM Arked Meranti',
+    'Perpustakaan Sultanah Zanariah',
+    'Kolej Tun Dr Ismail Gate',
+  ],
+  'Universiti Utara Malaysia (UUM)': [
+    'UUM Varsity Mall Foyer',
+    'Perpustakaan Sultanah Bahiyah',
+    'Inasis Petronas Drop-off',
+  ],
+  'International Islamic University Malaysia (IIUM)': [
+    'IIUM Cultural Centre Foyer',
+    'Dar al-Hikmah Library Steps',
+    'Mahallah Ali Gate',
+  ],
+  'Universiti Malaysia Sabah (UMS)': [
+    'UMS Dewan Canselor Foyer',
+    'Anjung Siswa Student Hub',
+    'Kolej Kediaman E Gate',
+  ],
+  'Universiti Pendidikan Sultan Idris (UPSI)': [
+    'UPSI Panggung Percubaan Foyer',
+    'Perpustakaan Tuanku Bainun',
+    'Kampus Sultan Azlan Shah Gate',
+  ],
+  'Multimedia University (MMU)': [
+    'MMU Cyberjaya Learning Point',
+    'FCM Atrium Booth',
+    'Starbee Student Hub',
+  ],
+  'Tunku Abdul Rahman University (TAR UMT)': [
+    'TAR UMT Red Bricks Cafeteria',
+    'Dewan Tunku Abdul Rahman Foyer',
+    'Block K Walkway Booth',
+  ],
+  'UCSI University': [
+    'UCSI Block G Concourse',
+    'UCSI Block A Student Lounge',
+    'South Wing Drop-Off Booth',
+  ],
+  'Universiti Teknologi PETRONAS (UTP)': [
+    'UTP Chancellor Hall Foyer',
+    'UTP Information Resource Centre',
+    'Village 5 Cafe Entrance',
+  ],
+  'Xiamen University Malaysia (XMUM)': [
+    'XMUM B1 Student Activity Centre',
+    'Main Library Plaza',
+    'D6 Dormitory Walkway',
+  ],
 };
 
-export function getCampusDefaultPickupSpots(campus: string): string[] {
+export function getCampusDefaultPickupSpots(
+  campus: string,
+  customUniversities: CustomUniversity[] = []
+): string[] {
+  const custom = customUniversities.find((u) => u.name === campus);
+  if (custom && custom.pickup_spots.length > 0) return [...custom.pickup_spots];
   const matched = CAMPUS_PICKUP_SPOTS[campus];
   if (matched && matched.length > 0) return [...matched];
   return [`${campus} Main Foyer`, `${campus} Student Hub`];
@@ -838,14 +902,68 @@ const CAMPUS_SHORT_NAME_MAP: Record<string, string> = {
   'Universiti Malaya (UM)': 'UM',
   'Universiti Teknologi MARA (UiTM)': 'UiTM',
   'Universiti Tunku Abdul Rahman (UTAR)': 'UTAR',
-  'Sunway University / Monash': 'Sunway',
+  'Sunway University': 'Sunway',
+  'Monash University Malaysia': 'Monash MY',
   "Taylor's University": "Taylor's",
   'Universiti Sains Malaysia (USM)': 'USM',
+  'Universiti Kebangsaan Malaysia (UKM)': 'UKM',
+  'Universiti Putra Malaysia (UPM)': 'UPM',
+  'Universiti Teknologi Malaysia (UTM)': 'UTM',
+  'Universiti Utara Malaysia (UUM)': 'UUM',
+  'International Islamic University Malaysia (IIUM)': 'IIUM',
+  'Universiti Malaysia Sabah (UMS)': 'UMS',
+  'Universiti Pendidikan Sultan Idris (UPSI)': 'UPSI',
+  'Multimedia University (MMU)': 'MMU',
+  'Tunku Abdul Rahman University (TAR UMT)': 'TAR UMT',
+  'UCSI University': 'UCSI',
+  'Universiti Teknologi PETRONAS (UTP)': 'UTP',
+  'Xiamen University Malaysia (XMUM)': 'XMUM',
 };
 
-export function getCampusShortName(campus: string): string {
+const PUBLIC_UNIVERSITIES_SET = new Set<string>([
+  'Universiti Malaya (UM)',
+  'Universiti Teknologi MARA (UiTM)',
+  'Universiti Sains Malaysia (USM)',
+  'Universiti Kebangsaan Malaysia (UKM)',
+  'Universiti Putra Malaysia (UPM)',
+  'Universiti Teknologi Malaysia (UTM)',
+  'Universiti Utara Malaysia (UUM)',
+  'International Islamic University Malaysia (IIUM)',
+  'Universiti Malaysia Sabah (UMS)',
+  'Universiti Pendidikan Sultan Idris (UPSI)',
+]);
+
+const PRIVATE_UNIVERSITIES_SET = new Set<string>([
+  'Universiti Tunku Abdul Rahman (UTAR)',
+  'Sunway University',
+  'Monash University Malaysia',
+  "Taylor's University",
+  'Multimedia University (MMU)',
+  'Tunku Abdul Rahman University (TAR UMT)',
+  'UCSI University',
+  'Universiti Teknologi PETRONAS (UTP)',
+  'Xiamen University Malaysia (XMUM)',
+]);
+
+export function getUniversitySector(
+  campus: string,
+  customUniversities: CustomUniversity[] = []
+): UniversitySector | null {
+  const clean = campus.trim();
+  if (PUBLIC_UNIVERSITIES_SET.has(clean)) return 'public';
+  if (PRIVATE_UNIVERSITIES_SET.has(clean)) return 'private';
+  const custom = customUniversities.find((u) => u.name === clean);
+  return custom ? custom.sector : null;
+}
+
+export function getCampusShortName(
+  campus: string,
+  customUniversities: CustomUniversity[] = []
+): string {
   const trimmed = campus.trim();
   if (!trimmed) return 'Campus';
+  const custom = customUniversities.find((u) => u.name === trimmed);
+  if (custom?.short_name) return custom.short_name;
   if (CAMPUS_SHORT_NAME_MAP[trimmed]) return CAMPUS_SHORT_NAME_MAP[trimmed];
   const parenMatch = trimmed.match(/\(([^)]+)\)/);
   if (parenMatch) return parenMatch[1];
@@ -1103,7 +1221,6 @@ export function computeStoreDailyBreakdown(
 
   const entries: DailyBreakdownOrderEntry[] = liveDayOrders.map((order) => ({
     id: order.id,
-    pickup_pin: order.pickup_pin,
     buyer_name: order.buyer_name,
     buyer_phone: order.buyer_phone,
     pickup_spot: order.pickup_spot,
@@ -1144,7 +1261,6 @@ export function computeStoreDailyBreakdown(
       const unitPrice = primaryProduct?.price ?? 7.5;
       const unitsCount = Math.max(1, Math.round(portion / unitPrice));
       const spot = pickupSpots[(i + dayIndex) % pickupSpots.length] ?? 'Campus Pickup Booth';
-      const pin = String(2100 + ((store.id * 317 + dayIndex * 97 + i * 53) % 7800));
       const syntheticHour = 11 + ((i * 2 + dayIndex) % 7);
       const syntheticMinute = (i * 15 + 10) % 60;
       const dayNumber = 23 + dayIndex;
@@ -1152,7 +1268,6 @@ export function computeStoreDailyBreakdown(
 
       entries.push({
         id: store.id * 1000 + dayIndex * 20 + i + 1,
-        pickup_pin: pin,
         buyer_name: buyer.name,
         buyer_phone: buyer.phone,
         pickup_spot: spot,
@@ -1218,4 +1333,217 @@ export function getStoreWeeklyChartPoints(
       units_sold: breakdown.units_sold,
     };
   });
+}
+
+/* ---------- Pro Product Ad Slot rules ---------- */
+export interface AdSlotBooking {
+  store_id: number;
+  product_id: number;
+  posted_at: string;
+}
+
+export const PRO_AD_MAX_PER_STORE = 2;
+export const PRO_AD_SLOT_DAYS = 7;
+export const PRO_AD_COOLDOWN_DAYS = 1;
+export const PRO_AD_MAX_PER_MONTH = 4;
+
+export function canBookProAdSlot(
+  bookings: AdSlotBooking[],
+  storeId: number,
+  productId: number,
+  now = new Date()
+): { ok: boolean; reason: 'active_limit' | 'monthly_limit' | 'cooldown' | null } {
+  const storeBookings = bookings.filter((b) => b.store_id === storeId);
+  if (storeBookings.length >= PRO_AD_MAX_PER_STORE) {
+    return { ok: false, reason: 'active_limit' };
+  }
+  // Monthly cap: at most N ads posted within the trailing 30 days (4-week window)
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const recentCount = storeBookings.filter((b) => new Date(b.posted_at) >= monthAgo).length;
+  if (recentCount >= PRO_AD_MAX_PER_MONTH) {
+    return { ok: false, reason: 'monthly_limit' };
+  }
+  // Cooldown: after an ad's 7-day run expires, the store must wait 1 day before
+  // booking a new slot. A second concurrent ad is allowed while the first is
+  // still running (up to the 2-active cap), but once a slot's run + cooldown
+  // window is still open for that product, renewals of it are the only option.
+  const last = storeBookings
+    .map((b) => new Date(b.posted_at))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (last) {
+    const runEnd = new Date(last.getTime() + PRO_AD_SLOT_DAYS * 24 * 60 * 60 * 1000);
+    const cooldownEnd = new Date(runEnd.getTime() + PRO_AD_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
+    if (now < runEnd) {
+      // previous slot still running → a second concurrent ad is fine (cap 2)
+    } else if (now < cooldownEnd && !storeBookings.some((b) => b.product_id === productId)) {
+      return { ok: false, reason: 'cooldown' };
+    }
+  }
+  return { ok: true, reason: null };
+}
+
+/* ---------- Weekly Operating Schedule (Sun – Sat) & Short Break Time Helpers ---------- */
+
+export const DAYS_SUN_TO_SAT: DayOfWeek[] = [
+  'Sun',
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+];
+
+export function createDefaultWeeklySchedule(
+  overrides?: Partial<Record<DayOfWeek, Partial<DailyOperatingHours>>>
+): WeeklySchedule {
+  const base: WeeklySchedule = {
+    Sun: { is_open: false, open_time: '10:00', close_time: '14:00' },
+    Mon: { is_open: true, open_time: '09:00', close_time: '18:00' },
+    Tue: { is_open: true, open_time: '09:00', close_time: '18:00' },
+    Wed: { is_open: true, open_time: '09:00', close_time: '18:00' },
+    Thu: { is_open: true, open_time: '09:00', close_time: '18:00' },
+    Fri: { is_open: true, open_time: '09:00', close_time: '18:00' },
+    Sat: { is_open: true, open_time: '10:00', close_time: '14:00' },
+  };
+  if (!overrides) return base;
+  for (const day of DAYS_SUN_TO_SAT) {
+    if (overrides[day]) {
+      base[day] = { ...base[day], ...overrides[day] };
+    }
+  }
+  return base;
+}
+
+export function resolveStoreWeeklySchedule(
+  store?: Pick<Store, 'weekly_schedule'> | null
+): WeeklySchedule {
+  const defaults = createDefaultWeeklySchedule();
+  const existing = store?.weekly_schedule;
+  if (!existing) return defaults;
+  for (const day of DAYS_SUN_TO_SAT) {
+    if (existing[day]) {
+      defaults[day] = {
+        is_open: Boolean(existing[day].is_open),
+        open_time: existing[day].open_time || defaults[day].open_time,
+        close_time: existing[day].close_time || defaults[day].close_time,
+      };
+    }
+  }
+  return defaults;
+}
+
+export function formatTimeLabel(time24: string, language: Language = 'en'): string {
+  const match = time24.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return time24.trim();
+  const h = Number.parseInt(match[1], 10);
+  const m = Number.parseInt(match[2], 10);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return time24.trim();
+
+  const mins = String(m).padStart(2, '0');
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+
+  if (language === 'bm') {
+    const suffix = h < 12 ? 'PG' : h < 19 ? 'PTG' : 'MLM';
+    return `${h12}:${mins} ${suffix}`;
+  }
+  if (language === 'zh') {
+    const prefix = h < 12 ? '上午 ' : h < 18 ? '下午 ' : '晚上 ';
+    return `${prefix}${h12}:${mins}`;
+  }
+  const suffix = h < 12 ? 'AM' : 'PM';
+  return `${h12}:${mins} ${suffix}`;
+}
+
+export function formatDayHoursLabel(
+  entry: DailyOperatingHours,
+  language: Language = 'en'
+): string {
+  if (!entry.is_open) {
+    return language === 'bm' ? 'Tutup' : language === 'zh' ? '休息' : 'Closed';
+  }
+  return `${formatTimeLabel(entry.open_time, language)} – ${formatTimeLabel(entry.close_time, language)}`;
+}
+
+export function formatWeeklyScheduleSummary(
+  schedule: WeeklySchedule,
+  language: Language = 'en'
+): string {
+  const openGroups: Array<{ days: DayOfWeek[]; key: string; rangeText: string }> = [];
+
+  for (const day of DAYS_SUN_TO_SAT) {
+    const entry = schedule[day];
+    if (!entry?.is_open) continue;
+    const key = `${entry.open_time}-${entry.close_time}`;
+    const last = openGroups[openGroups.length - 1];
+    if (last && last.key === key) {
+      last.days.push(day);
+    } else {
+      openGroups.push({
+        days: [day],
+        key,
+        rangeText: formatDayHoursLabel(entry, language),
+      });
+    }
+  }
+
+  if (openGroups.length === 0) {
+    return language === 'bm'
+      ? 'Tutup sepanjang minggu'
+      : language === 'zh'
+        ? '全周休息'
+        : 'Closed all week';
+  }
+
+  return openGroups
+    .map((group) => {
+      const firstLabel = translateWeekday(language, group.days[0]);
+      if (group.days.length === 1) {
+        return `${firstLabel} ${group.rangeText}`;
+      }
+      const lastLabel = translateWeekday(language, group.days[group.days.length - 1]);
+      return `${firstLabel}–${lastLabel} ${group.rangeText}`;
+    })
+    .join(' · ');
+}
+
+export function getTodayOperatingHoursLabel(
+  store: Pick<Store, 'weekly_schedule' | 'operating_hours'>,
+  language: Language = 'en',
+  now = new Date()
+): string {
+  if (store.weekly_schedule) {
+    const todayKey = DAYS_SUN_TO_SAT[now.getDay()];
+    const todayEntry = store.weekly_schedule[todayKey];
+    const dayLabel = translateWeekday(language, todayKey);
+    if (todayEntry) {
+      const hoursText = formatDayHoursLabel(todayEntry, language);
+      if (language === 'bm') return `Hari ini (${dayLabel}): ${hoursText}`;
+      if (language === 'zh') return `今日（${dayLabel}）：${hoursText}`;
+      return `Today (${dayLabel}): ${hoursText}`;
+    }
+  }
+  return store.operating_hours ?? '';
+}
+
+export function addMinutesToTime24(minutesToAdd: number, now = new Date()): string {
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const wrapped = (((currentMinutes + Math.round(minutesToAdd)) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+  const mm = String(wrapped % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatBreakReturnLabel(
+  store: Pick<Store, 'break_until' | 'break_note'>,
+  language: Language = 'en'
+): string {
+  const breakUntil = store.break_until?.trim();
+  if (breakUntil) {
+    const formatted = formatTimeLabel(breakUntil, language);
+    if (language === 'bm') return `Kembali pada ${formatted}`;
+    if (language === 'zh') return `${formatted} 恢复营业`;
+    return `Back at ${formatted}`;
+  }
+  return store.break_note?.trim() ?? '';
 }

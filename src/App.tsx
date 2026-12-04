@@ -1,18 +1,19 @@
-import { Compass, PlusCircle, RotateCcw, Sparkles, Ticket } from 'lucide-react';
+import { Compass, PlusCircle, Sparkles, Ticket } from 'lucide-react';
 import { useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { BadgeCenterModal } from './components/BadgeCenterModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CreateStoreModal } from './components/CreateStoreModal';
-import { JudgeTourBanner } from './components/JudgeTourBanner';
 import { MarketplaceView } from './components/MarketplaceView';
 import { MyOrdersView } from './components/MyOrdersView';
 import { Navbar } from './components/Navbar';
 import { ProUpgradeModal } from './components/ProUpgradeModal';
 import { ReceiptLightboxModal } from './components/ReceiptLightboxModal';
+import { RequestUniversityModal } from './components/RequestUniversityModal';
 import { ReviewModal } from './components/ReviewModal';
 import { SellerDashboardView } from './components/SellerDashboardView';
+import { SettingsModal } from './components/SettingsModal';
 import { ShareShopModal } from './components/ShareShopModal';
 import { StorefrontView } from './components/StorefrontView';
 import { ToastContainer } from './components/ToastContainer';
@@ -43,6 +44,8 @@ export default function App() {
     toggleTheme,
     selectedCampus,
     setSelectedCampus,
+    customUniversities,
+    publishCustomUniversity,
     availableCampuses,
     toasts,
     dismissToast,
@@ -65,14 +68,24 @@ export default function App() {
     autoVerifyAndConfirmOrder,
     batchVerifyAllPending,
     batchMarkAllReady,
-    startExpressCheckoutTour,
     togglePrepItem,
     submitReview,
+    updateReview,
+    deleteReview,
     createStore,
     updateStore,
     updateUserBadgePrefs,
     updateStoreBadgePrefs,
     upgradeStoreToPro,
+    upgradeUserToPro,
+    notifications,
+    markNotificationsRead,
+    deleteNotifications,
+    restoreNotifications,
+    adBookings,
+    bookProAdSlot,
+    cancelProAdSlot,
+    setStoreStatus,
     toggleStoreOpen,
     addProduct,
     updateProduct,
@@ -87,14 +100,15 @@ export default function App() {
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [proModalOpen, setProModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [requestUniModalOpen, setRequestUniModalOpen] = useState(false);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
   const [badgeModalInitialTab, setBadgeModalInitialTab] = useState<'buyer' | 'seller'>('buyer');
   const [shareShopStore, setShareShopStore] = useState<Store | null>(null);
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
+  const [reviewPrefillPhoto, setReviewPrefillPhoto] = useState(false);
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
   const [receiptAutoScan, setReceiptAutoScan] = useState(false);
-
-  const [autoScanPendingSignal, setAutoScanPendingSignal] = useState(0);
 
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
@@ -121,27 +135,6 @@ export default function App() {
     setReceiptModalOrderId(order.id);
   };
 
-  // Interactive 60-Second Guided Tour handlers
-  const handleTourExpressCheckout = () => {
-    startExpressCheckoutTour();
-    setCartDrawerOpen(false);
-    setCheckoutModalOpen(true);
-  };
-
-  const handleTourCreatorAiScanner = () => {
-    switchDemoUser('user-chloe');
-    setSellerActiveStoreId(1);
-    navigateTo('seller-dashboard');
-    setAutoScanPendingSignal((n) => n + 1);
-  };
-
-  const handleTourOrderQueue = () => {
-    switchDemoUser('user-chloe');
-    setSellerActiveStoreId(1);
-    navigateTo('seller-dashboard');
-    addToast(t('toastTourPinReady'), 'info');
-  };
-
   const receiptModalOrder =
     receiptModalOrderId !== null
       ? orders.find((o) => o.id === receiptModalOrderId) ?? null
@@ -159,26 +152,20 @@ export default function App() {
         activeOrderCount={activeOrderCount}
         hasOwnedStores={userStores.length > 0}
         language={language}
-        theme={theme}
-        selectedCampus={selectedCampus}
+        notifications={notifications}
         onSelectLanguage={setLanguage}
-        onToggleTheme={toggleTheme}
-        onSelectCampus={setSelectedCampus}
+        onMarkNotificationsRead={markNotificationsRead}
+        onDeleteNotifications={deleteNotifications}
+        onRestoreNotifications={restoreNotifications}
         onNavigate={navigateTo}
         onOpenAuth={handleOpenAuth}
         onOpenCreateStore={handleOpenCreateStore}
         onOpenProModal={() => setProModalOpen(true)}
         onOpenBadgeModal={handleOpenBadgeModal}
+        onOpenSettingsModal={() => setSettingsModalOpen(true)}
         onSwitchDemoUser={switchDemoUser}
         onLogout={logout}
         onResetDemoData={resetDemoData}
-      />
-
-      <JudgeTourBanner
-        language={language}
-        onTestExpressCheckout={handleTourExpressCheckout}
-        onTestCreatorAiScanner={handleTourCreatorAiScanner}
-        onTestOrderQueue={handleTourOrderQueue}
       />
 
       <main className="flex-1">
@@ -187,11 +174,20 @@ export default function App() {
             stores={stores}
             products={products}
             orders={orders}
+            customUniversities={customUniversities}
+            adBookings={adBookings}
             language={language}
+            isSeller={isSellerOrOwner}
+            currentUser={currentUser}
+            myOrders={myOrders}
+            sellerStore={activeSellerStore}
             selectedCampus={selectedCampus}
             onSelectCampus={setSelectedCampus}
             onVisitStore={visitStore}
             onOpenCreateStore={handleOpenCreateStore}
+            onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
+            onNavigateMyOrders={() => navigateTo('my-orders')}
+            onOpenSellerPos={() => navigateTo('seller-dashboard')}
           />
         )}
 
@@ -217,13 +213,24 @@ export default function App() {
             myOrders={myOrders}
             allOrders={orders}
             stores={stores}
+            reviews={reviews}
             currentUser={currentUser}
             language={language}
             onExploreMarketplace={() => navigateTo('marketplace')}
             onOpenReceipt={(order) => handleOpenReceipt(order, false)}
-            onOpenReview={(order) => setReviewOrder(order)}
+            onOpenReview={(order, prefillPhoto = false) => {
+              setReviewPrefillPhoto(prefillPhoto);
+              setReviewOrder(order);
+            }}
+            onOpenReviewEdit={(order) => {
+              setReviewPrefillPhoto(false);
+              setReviewOrder(order);
+            }}
             onConfirmBuyerReceipt={confirmBuyerReceipt}
-            onOpenBadgeModal={handleOpenBadgeModal}
+            onDeleteReview={(orderId) => {
+              const review = reviews.find((r) => r.order_id === orderId);
+              if (review) deleteReview(review.id);
+            }}
           />
         )}
 
@@ -237,8 +244,10 @@ export default function App() {
             prepCheckedIds={prepCheckedIds}
             campuses={availableCampuses}
             language={language}
-            autoScanPendingSignal={autoScanPendingSignal}
-            onToggleStoreOpen={toggleStoreOpen}
+            onSetStoreStatus={setStoreStatus}
+            adBookings={adBookings}
+            onBookAdSlot={bookProAdSlot}
+            onCancelAdSlot={cancelProAdSlot}
             onUpdateStore={updateStore}
             onUpdateOrderStatus={(id, status) => updateOrderStatus(id, status)}
             onCompleteSellerHandover={completeSellerHandover}
@@ -251,6 +260,7 @@ export default function App() {
             onChangeProductStock={changeProductStock}
             onDeleteProduct={deleteProduct}
             onOpenCreateStore={handleOpenCreateStore}
+            onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
             onOpenShareShop={(store) => setShareShopStore(store)}
             onOpenProModal={() => setProModalOpen(true)}
             onOpenBadgeModal={handleOpenBadgeModal}
@@ -263,20 +273,9 @@ export default function App() {
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mb-14 md:mb-0">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <p>
-            <span className="font-semibold text-slate-800 dark:text-white">JomOrder Pro (v4.0)</span>{' '}
-            · {t('footerTagline')}
+            <span className="font-semibold grad-brand-text">JomOrder</span> · {t('footerTagline')}
           </p>
-          <div className="flex flex-wrap items-center gap-4">
-            <span>{t('footerHackathonLabel')}</span>
-            <button
-              type="button"
-              onClick={resetDemoData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              {t('resetDemo')}
-            </button>
-          </div>
+          <span>{t('footerHackathonLabel')}</span>
         </div>
       </footer>
 
@@ -352,6 +351,7 @@ export default function App() {
         onRegisterPending={registerPendingUser}
         onVerifyOtp={verifyUserOtp}
         onSellerVerified={() => setCreateStoreModalOpen(true)}
+        onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
       />
 
       <CreateStoreModal
@@ -363,6 +363,7 @@ export default function App() {
         onClose={() => setCreateStoreModalOpen(false)}
         onCreateStore={createStore}
         onRequireAuth={() => handleOpenAuth('signup')}
+        onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
       />
 
       {selectedStore && (
@@ -415,11 +416,15 @@ export default function App() {
 
       <ProUpgradeModal
         isOpen={proModalOpen}
-        activeStore={activeSellerStore ?? selectedStore}
+        activeStore={activeSellerStore ?? (activePage === 'storefront' ? selectedStore : null)}
         language={language}
         onClose={() => setProModalOpen(false)}
         onUpgradePlan={upgradeStoreToPro}
+        onUpgradeUserPlan={upgradeUserToPro}
         onOpenCreateStore={handleOpenCreateStore}
+        currentUserId={currentUser?.id ?? null}
+        currentUserHasPro={Boolean(currentUser?.pro_plan)}
+        currentUserProPlan={currentUser?.pro_plan ?? null}
       />
 
       <BadgeCenterModal
@@ -438,9 +443,17 @@ export default function App() {
       <ReviewModal
         isOpen={reviewOrder !== null}
         order={reviewOrder}
+        existingReview={
+          reviewOrder?.has_review
+            ? reviews.find((r) => r.order_id === reviewOrder.id) ?? null
+            : null
+        }
         language={language}
+        prefillPhoto={reviewPrefillPhoto}
         onClose={() => setReviewOrder(null)}
         onSubmitReview={submitReview}
+        onUpdateReview={updateReview}
+        onDeleteReview={deleteReview}
       />
 
       <ReceiptLightboxModal
@@ -454,6 +467,24 @@ export default function App() {
         onSaveAiScan={attachAiReport}
         onAutoApproveOrder={autoVerifyAndConfirmOrder}
         onRejectOrder={(orderId) => updateOrderStatus(orderId, 'Rejected')}
+      />
+
+      <SettingsModal
+        isOpen={settingsModalOpen}
+        theme={theme}
+        language={language}
+        onToggleTheme={toggleTheme}
+        onSelectLanguage={setLanguage}
+        onClose={() => setSettingsModalOpen(false)}
+      />
+
+      <RequestUniversityModal
+        isOpen={requestUniModalOpen}
+        existingCampuses={availableCampuses}
+        language={language}
+        onClose={() => setRequestUniModalOpen(false)}
+        onPublishUniversity={publishCustomUniversity}
+        onSelectExistingCampus={setSelectedCampus}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

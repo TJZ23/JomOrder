@@ -6,18 +6,24 @@ import {
   CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Coffee,
   Crown,
   Download,
   Edit3,
   Eye,
   Handshake,
+  History,
   Lock,
   MessageCircle,
   Minus,
+  MoreHorizontal,
   Package,
+  Pause,
   Plus,
   PlusCircle,
   Power,
+  PowerOff,
   Receipt,
   Search,
   Settings,
@@ -42,33 +48,44 @@ import {
 } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
+  AdSlotBooking,
+  DayOfWeek,
   Language,
   Order,
   OrderStatus,
   Product,
   Store,
   StoreCategory,
+  StoreStatus,
   VendorType,
+  WeeklySchedule,
 } from '../types/jomorder';
 import {
+  DAYS_SUN_TO_SAT,
+  addMinutesToTime24,
   buildSellerOrderWhatsAppMessage,
   buildWhatsAppUrl,
   computeSellerMetrics,
+  createDefaultWeeklySchedule,
   filterSellerOrders,
+  formatBreakReturnLabel,
   formatOrderTimestamp,
   formatRM,
+  formatWeeklyScheduleSummary,
   generateOrdersCsv,
   getCampusDefaultPickupSpots,
   getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
   resolveStoreDisplayedBadge,
   resolveStorePickupLocations,
+  resolveStoreWeeklySchedule,
 } from '../utils/commerce';
 import { BadgeChip } from './BadgeChip';
 import { DailySalesModal } from './DailySalesModal';
 import { PrepSheetTab } from './PrepSheetTab';
 import { ProductEditorModal } from './ProductEditorModal';
 import { ProductImage } from './ProductImage';
+import { DropdownMenu } from './ui';
 
 interface SellerDashboardViewProps {
   stores: Store[];
@@ -79,8 +96,10 @@ interface SellerDashboardViewProps {
   prepCheckedIds: Record<string, boolean>;
   campuses?: string[];
   language: Language;
-  autoScanPendingSignal: number;
-  onToggleStoreOpen: (storeId: number) => void;
+  onSetStoreStatus: (storeId: number, status: StoreStatus, breakUntil?: string) => void;
+  adBookings: AdSlotBooking[];
+  onBookAdSlot: (storeId: number, productId: number, productName: string) => void;
+  onCancelAdSlot: (storeId: number, productId: number) => void;
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
   onUpdateOrderStatus: (orderId: number, status: OrderStatus) => void;
   onCompleteSellerHandover: (orderId: number) => void;
@@ -102,6 +121,7 @@ interface SellerDashboardViewProps {
   onChangeProductStock: (productId: number, value: number, mode: 'delta' | 'set') => void;
   onDeleteProduct: (productId: number) => void;
   onOpenCreateStore: () => void;
+  onOpenRequestUniversity?: () => void;
   onOpenShareShop: (store: Store) => void;
   onOpenProModal: () => void;
   onOpenBadgeModal: (tab?: 'buyer' | 'seller') => void;
@@ -127,8 +147,6 @@ const CATEGORIES: StoreCategory[] = [
   'Gadgets & Dorm',
 ];
 
-const CUSTOM_CAMPUS_OPTION = '__CUSTOM__';
-
 export function SellerDashboardView({
   stores,
   activeStore,
@@ -138,8 +156,10 @@ export function SellerDashboardView({
   prepCheckedIds,
   campuses,
   language,
-  autoScanPendingSignal,
-  onToggleStoreOpen,
+  onSetStoreStatus,
+  adBookings,
+  onBookAdSlot,
+  onCancelAdSlot,
   onUpdateStore,
   onUpdateOrderStatus,
   onCompleteSellerHandover,
@@ -152,6 +172,7 @@ export function SellerDashboardView({
   onChangeProductStock,
   onDeleteProduct,
   onOpenCreateStore,
+  onOpenRequestUniversity,
   onOpenShareShop,
   onOpenProModal,
   onOpenBadgeModal,
@@ -173,13 +194,18 @@ export function SellerDashboardView({
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
   const [settingsCampus, setSettingsCampus] = useState<string>(campusList[0] || MALAYSIAN_UNIVERSITIES[0]);
-  const [customSettingsCampus, setCustomSettingsCampus] = useState('');
   const [settingsVendorType, setSettingsVendorType] =
     useState<VendorType>('Student Merchant');
   const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [settingsTagline, setSettingsTagline] = useState('');
   const [settingsAnnouncement, setSettingsAnnouncement] = useState('');
+  const [settingsSchedule, setSettingsSchedule] = useState<WeeklySchedule>(() =>
+    createDefaultWeeklySchedule()
+  );
   const [settingsPickups, setSettingsPickups] = useState('');
+  const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [breakUntilInput, setBreakUntilInput] = useState('');
+  const [breakTimeError, setBreakTimeError] = useState('');
   const [settingsBasePrep, setSettingsBasePrep] = useState('8');
   const [settingsBank, setSettingsBank] = useState('');
   const [settingsIg, setSettingsIg] = useState('');
@@ -191,13 +217,22 @@ export function SellerDashboardView({
     if (!activeStore) return;
     setSettingsName(activeStore.store_name);
     const listed = campusList.includes(activeStore.campus);
-    setSettingsCampus(listed ? activeStore.campus : CUSTOM_CAMPUS_OPTION);
-    setCustomSettingsCampus(listed ? '' : activeStore.campus);
+    setSettingsCampus(listed ? activeStore.campus : (campusList[0] || MALAYSIAN_UNIVERSITIES[0]));
     setSettingsVendorType(activeStore.vendor_type);
     setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
+    setSettingsSchedule(resolveStoreWeeklySchedule(activeStore));
     setSettingsPickups(resolveStorePickupLocations(activeStore).join(', '));
+    const currentStatus =
+      activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused');
+    if (currentStatus === 'paused' && !activeStore.break_until) {
+      setBreakUntilInput('');
+      setBreakTimeError('');
+      setBreakModalOpen(true);
+    } else {
+      setBreakModalOpen(false);
+    }
     setSettingsBasePrep(String(activeStore.base_prep_time_minutes));
     setSettingsBank(activeStore.bank_details);
     setSettingsIg(activeStore.social_links.instagram ?? '');
@@ -207,27 +242,16 @@ export function SellerDashboardView({
   }, [activeStore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (pendingBatchAction === null) return;
+    if (pendingBatchAction === null && !breakModalOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPendingBatchAction(null);
+      if (e.key === 'Escape') {
+        setPendingBatchAction(null);
+        setBreakModalOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [pendingBatchAction]);
-
-  // Tour 2 signal: open AI Receipt Scanner on pending Order #102
-  useEffect(() => {
-    if (autoScanPendingSignal === 0 || !activeStore) return;
-    setActiveTab('orders');
-    const storeOrders = orders.filter((o) => o.store_id === activeStore.id);
-    const pendingTarget =
-      storeOrders.find((o) => o.id === 102) ??
-      storeOrders.find((o) => o.status === 'Pending Verification') ??
-      storeOrders[0];
-    if (pendingTarget) {
-      onOpenReceipt(pendingTarget, true);
-    }
-  }, [autoScanPendingSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pendingBatchAction, breakModalOpen]);
 
   const storeOrders = useMemo(
     () => (activeStore ? orders.filter((o) => o.store_id === activeStore.id) : []),
@@ -239,10 +263,19 @@ export function SellerDashboardView({
     [products, activeStore]
   );
 
-  const filteredOrders = useMemo(
-    () => filterSellerOrders(storeOrders, statusFilter, searchQuery),
-    [storeOrders, statusFilter, searchQuery]
+  const storeAdBookings = useMemo(
+    () => (activeStore ? adBookings.filter((b) => b.store_id === activeStore.id) : []),
+    [adBookings, activeStore]
   );
+
+  const [showOrderHistory, setShowOrderHistory] = useState(false);
+
+  // Completed/rejected orders are history: hidden unless toggled or explicitly filtered
+  const filteredOrders = useMemo(() => {
+    const base = filterSellerOrders(storeOrders, statusFilter, searchQuery);
+    if (showOrderHistory || statusFilter !== 'All') return base;
+    return base.filter((o) => o.status !== 'Completed' && o.status !== 'Rejected');
+  }, [storeOrders, statusFilter, searchQuery, showOrderHistory]);
 
   if (!activeStore) {
     return (
@@ -272,9 +305,17 @@ export function SellerDashboardView({
   const preparingCount = preparingOrders.length;
   const weeklyPoints = getStoreWeeklyChartPoints(activeStore, storeOrders, storeProducts);
   const maxWeeklyPoint = Math.max(100, ...weeklyPoints.map((d) => d.amount_rm));
-  const hoveredPoint = hoveredChartDay
-    ? weeklyPoints.find((p) => p.day === hoveredChartDay) ?? null
-    : null;
+  const highestPoint = weeklyPoints.reduce(
+    (best, cur) => (cur.amount_rm > best.amount_rm ? cur : best),
+    weeklyPoints[0]
+  );
+  const lowestPoint = weeklyPoints.reduce(
+    (low, cur) => (cur.amount_rm < low.amount_rm ? cur : low),
+    weeklyPoints[0]
+  );
+  const todayWeekdayKey = (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const)[
+    new Date().getDay()
+  ];
   const storeBadge = resolveStoreDisplayedBadge(activeStore, orders);
 
   const handleExportCsv = () => {
@@ -296,13 +337,17 @@ export function SellerDashboardView({
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    const resolvedCampus =
-      settingsCampus === CUSTOM_CAMPUS_OPTION
-        ? customSettingsCampus.trim()
-        : settingsCampus.trim();
-    if (!resolvedCampus) {
+    const resolvedCampus = settingsCampus.trim();
+    if (!resolvedCampus || !campusList.includes(resolvedCampus)) {
       onNotify(t('createStoreErrCampus'), 'warning');
       return;
+    }
+    for (const day of DAYS_SUN_TO_SAT) {
+      const entry = settingsSchedule[day];
+      if (entry.is_open && (!entry.open_time || !entry.close_time)) {
+        onNotify(t('scheduleInvalidTimeErr'), 'warning');
+        return;
+      }
     }
     onUpdateStore(activeStore.id, {
       store_name: settingsName.trim() || activeStore.store_name,
@@ -311,6 +356,8 @@ export function SellerDashboardView({
       category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
       announcement: settingsAnnouncement.trim(),
+      weekly_schedule: settingsSchedule,
+      operating_hours: formatWeeklyScheduleSummary(settingsSchedule, 'en'),
       pickup_locations: settingsPickups
         .split(',')
         .map((s) => s.trim())
@@ -362,20 +409,19 @@ export function SellerDashboardView({
             </span>
             <span className="text-slate-500 dark:text-slate-400">{activeStore.campus}</span>
             {activeStore.is_pro_member ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-bold">
-                <Crown className="w-3 h-3" aria-hidden="true" />
-                {t('proActiveBadge')}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenProModal}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold"
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold ${
+                  activeStore.pro_plan === 'pro_annual'
+                    ? 'bg-gradient-to-r from-amber-200 to-yellow-400 text-slate-950 shadow-[0_0_6px_rgba(251,191,36,0.45)]'
+                    : 'bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300'
+                }`}
               >
                 <Crown className="w-3 h-3" aria-hidden="true" />
-                {t('upgradeProBtn')}
-              </button>
-            )}
+                {activeStore.pro_plan === 'pro_annual'
+                  ? t('proAnnualActive')
+                  : t('proActiveBadge')}
+              </span>
+            ) : null}
             {stores.length > 1 && (
               <select
                 value={activeStore.id}
@@ -401,54 +447,103 @@ export function SellerDashboardView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onToggleStoreOpen(activeStore.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap ${
-              activeStore.is_open
-                ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
-                : 'bg-rose-50 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-700'
-            }`}
+          {/* 3-state shop status: Open / Short Break / Closed */}
+          <div
+            className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            role="group"
+            aria-label={t('shopStatusLabel')}
           >
-            <Power className="w-3.5 h-3.5" aria-hidden="true" />
-            {activeStore.is_open ? t('pickupOpenBtn') : t('shopPaused')}
-          </button>
+            {(
+              [
+                { id: 'open', label: t('statusOpenShort'), icon: Power, tone: 'bg-emerald-600 text-white shadow-sm' },
+                { id: 'paused', label: t('statusBreakShort'), icon: Pause, tone: 'bg-amber-500 text-slate-950 shadow-sm' },
+                { id: 'closed', label: t('statusClosedShort'), icon: PowerOff, tone: 'bg-rose-600 text-white shadow-sm' },
+              ] as Array<{ id: StoreStatus; label: string; icon: typeof Power; tone: string }>
+            ).map((opt) => {
+              const active = (activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused')) === opt.id;
+              const Icon = opt.icon;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    if (opt.id === 'paused' && !activeStore.break_until) {
+                      setBreakUntilInput('');
+                      setBreakTimeError('');
+                      setBreakModalOpen(true);
+                      return;
+                    }
+                    onSetStoreStatus(activeStore.id, opt.id);
+                  }}
+                  aria-pressed={active}
+                  title={opt.label}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 ${
+                    active
+                      ? opt.tone
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:-translate-y-0.5'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenBadgeModal('seller')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/30 rounded-xl whitespace-nowrap"
-          >
-            <Award className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-            {t('badgesBtnLabel')}
-          </button>
+          {(activeStore.store_status ?? (activeStore.is_open ? 'open' : 'paused')) === 'paused' && (
+            <button
+              type="button"
+              onClick={() => {
+                setBreakUntilInput(activeStore.break_until ?? '');
+                setBreakTimeError('');
+                setBreakModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 hover:bg-amber-200 dark:hover:bg-amber-500/30 transition-colors whitespace-nowrap"
+              title={t('editBreakTimeBtn')}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {activeStore.break_until
+                ? formatBreakReturnLabel(activeStore, language)
+                : t('editBreakTimeBtn')}
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => onOpenShareShop(activeStore)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            {t('launchHubBtn')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onVisitStorefront(activeStore.id)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('previewBtn')}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('exportCsvBtn')}
-          </button>
+          <DropdownMenu
+            trigger={
+              <>
+                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('settingsTitle')}</span>
+              </>
+            }
+            triggerClassName="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors whitespace-nowrap"
+            items={[
+              {
+                label: t('launchHubBtn'),
+                icon: <Share2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />,
+                onClick: () => onOpenShareShop(activeStore),
+              },
+              {
+                label: t('previewBtn'),
+                icon: <Eye className="w-4 h-4 text-slate-500" aria-hidden="true" />,
+                onClick: () => onVisitStorefront(activeStore.id),
+              },
+              {
+                label: t('exportCsvBtn'),
+                icon: <Download className="w-4 h-4 text-slate-500" aria-hidden="true" />,
+                onClick: handleExportCsv,
+              },
+              {
+                label: t('badgesBtnLabel'),
+                icon: <Award className="w-4 h-4 text-amber-500" aria-hidden="true" />,
+                onClick: () => onOpenBadgeModal('seller'),
+              },
+              {
+                label: t('upgradeProBtn'),
+                icon: <Crown className="w-4 h-4 text-amber-500" aria-hidden="true" />,
+                onClick: onOpenProModal,
+              },
+            ]}
+          />
         </div>
       </section>
 
@@ -491,31 +586,23 @@ export function SellerDashboardView({
 
         {/* Interactive Store Weekly Sales Chart */}
         <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative">
-          <div className="space-y-1 sm:max-w-[180px] shrink-0">
+          <div className="space-y-1 sm:w-[175px] shrink-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">
               <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
               {t('weeklySalesTitle')}
             </div>
             <div className="font-mono text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">
-              {hoveredPoint
-                ? formatRM(hoveredPoint.amount_rm)
-                : formatRM(weeklyPoints.reduce((s, d) => s + d.amount_rm, 0))}
+              {formatRM(weeklyPoints.reduce((s, d) => s + d.amount_rm, 0))}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              {hoveredPoint ? (
-                <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                  {translateWeekday(language, hoveredPoint.day)} · {hoveredPoint.orders_count}{' '}
-                  {t('chartOrdersShort')} · {hoveredPoint.units_sold} {t('chartUnitsShort')}
-                </span>
-              ) : (
-                t('sellerTrendSub')
-              )}
+              {t('sellerTrendSub')}
             </div>
           </div>
 
           <div className="flex-1 grid grid-cols-7 gap-1.5 items-end h-16 pt-2">
             {weeklyPoints.map((pt, idx) => {
               const isHovered = hoveredChartDay === pt.day;
+              const isToday = pt.day === todayWeekdayKey;
               const barPct = Math.max(15, Math.round((pt.amount_rm / maxWeeklyPoint) * 100));
               const tooltipHorizontalClass =
                 idx === 0
@@ -528,17 +615,42 @@ export function SellerDashboardView({
                   {isHovered && (
                     <div
                       role="tooltip"
-                      className={`pointer-events-none absolute bottom-full mb-2 ${tooltipHorizontalClass} z-30 w-44 rounded-xl bg-slate-950 text-white border border-emerald-500/40 shadow-xl px-2.5 py-2 text-[11px] leading-tight`}
+                      className={`pointer-events-none absolute bottom-full mb-2 ${tooltipHorizontalClass} z-30 w-56 rounded-xl bg-slate-950 text-white border border-emerald-500/40 shadow-xl px-3 py-2.5 text-[11px] leading-tight`}
                     >
                       <div className="flex items-center justify-between gap-2 font-bold">
-                        <span className="text-amber-300">{translateWeekday(language, pt.day)}</span>
+                        <span className="flex items-center gap-1.5 text-amber-300">
+                          {translateWeekday(language, pt.day)}
+                          {isToday && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 text-[9px] font-extrabold uppercase">
+                              {t('chartTodayTag')}
+                            </span>
+                          )}
+                        </span>
                         <span className="font-mono tabular-nums">{formatRM(pt.amount_rm)}</span>
                       </div>
                       <div className="text-[10px] text-emerald-200 mt-0.5 tabular-nums">
                         {pt.orders_count} {t('chartOrdersShort')} · {pt.units_sold}{' '}
                         {t('chartUnitsShort')}
                       </div>
-                      <div className="text-[10px] text-slate-300 mt-1">{t('chartClickToInspect')}</div>
+                      {highestPoint && lowestPoint && (
+                        <div className="mt-1.5 pt-1.5 border-t border-slate-800 space-y-0.5 text-[10px] tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-emerald-300 font-semibold">
+                            <span>▲ {t('chartHighestDay')}</span>
+                            <span className="font-mono">
+                              {translateWeekday(language, highestPoint.day)} ·{' '}
+                              {formatRM(highestPoint.amount_rm)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-rose-300 font-semibold">
+                            <span>▼ {t('chartLowestDay')}</span>
+                            <span className="font-mono">
+                              {translateWeekday(language, lowestPoint.day)} ·{' '}
+                              {formatRM(lowestPoint.amount_rm)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                      <div className="text-[10px] text-slate-400 mt-1.5">{t('chartClickToInspect')}</div>
                     </div>
                   )}
 
@@ -553,22 +665,35 @@ export function SellerDashboardView({
                       setHoveredChartDay((current) => (current === pt.day ? null : current))
                     }
                     onClick={() => setDailyModalDay(pt.day)}
-                    aria-label={`${translateWeekday(language, pt.day)}: ${formatRM(pt.amount_rm)}, ${pt.orders_count} ${t('chartOrdersShort')} — ${t('chartClickToInspect')}`}
+                    aria-label={`${translateWeekday(language, pt.day)}${isToday ? ` (${t('chartTodayTag')})` : ''}: ${formatRM(pt.amount_rm)}, ${pt.orders_count} ${t('chartOrdersShort')} — ${t('chartClickToInspect')}`}
                     className="w-full h-full flex flex-col items-center justify-end group focus:outline-none"
                   >
                     <div
                       style={{ height: `${barPct}%` }}
-                      className={`w-full rounded-t transition-all ${
+                      className={`relative w-full rounded-t transition-colors ${
                         isHovered
-                          ? 'bg-amber-400 dark:bg-amber-300 ring-2 ring-amber-400/50'
-                          : 'bg-emerald-500 dark:bg-emerald-400 group-hover:bg-amber-400 dark:group-hover:bg-amber-300'
+                          ? isToday
+                            ? 'bg-amber-400 dark:bg-amber-300 ring-2 ring-sky-400 dark:ring-cyan-300'
+                            : 'bg-amber-400 dark:bg-amber-300 ring-2 ring-amber-400/50'
+                          : isToday
+                            ? 'bg-gradient-to-t from-sky-500 to-cyan-400 dark:from-sky-500 dark:to-cyan-300 ring-2 ring-sky-400/70 dark:ring-cyan-300/70 shadow-sm group-hover:from-amber-400 group-hover:to-amber-300'
+                            : 'bg-emerald-500 dark:bg-emerald-400 group-hover:bg-amber-400 dark:group-hover:bg-amber-300'
                       }`}
-                    />
+                    >
+                      {isToday && (
+                        <span
+                          className="absolute -top-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-cyan-300"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
                     <span
-                      className={`text-[9px] font-bold mt-1 transition-colors ${
-                        isHovered
-                          ? 'text-emerald-700 dark:text-amber-300'
-                          : 'text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
+                      className={`text-[9px] mt-1 transition-colors ${
+                        isToday
+                          ? 'font-extrabold text-sky-600 dark:text-cyan-300 underline decoration-2 underline-offset-2'
+                          : isHovered
+                            ? 'font-bold text-emerald-700 dark:text-amber-300'
+                            : 'font-bold text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                       }`}
                     >
                       {translateWeekday(language, pt.day, true)}
@@ -602,13 +727,13 @@ export function SellerDashboardView({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-2xl transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'grad-brand text-white shadow-md'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 hover:-translate-y-0.5'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+              <Icon className="w-4 h-4" aria-hidden="true" />
               {tab.label}
             </button>
           );
@@ -658,7 +783,7 @@ export function SellerDashboardView({
             </div>
           </div>
 
-          {/* Status Filter Pills */}
+          {/* Status Filter Pills + order-history toggle */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {STATUS_FILTERS.map((st) => {
               const active = statusFilter === st;
@@ -677,6 +802,21 @@ export function SellerDashboardView({
                 </button>
               );
             })}
+            {statusFilter === 'All' && (
+              <button
+                type="button"
+                onClick={() => setShowOrderHistory((prev) => !prev)}
+                aria-pressed={showOrderHistory}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ml-auto transition-colors ${
+                  showOrderHistory
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('orderHistoryTitle')}
+              </button>
+            )}
           </div>
 
           {/* Order Cards */}
@@ -773,16 +913,7 @@ export function SellerDashboardView({
                           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                           {t('aiAutoVerifyBtn')}
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={onOpenProModal}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/60 rounded-xl"
-                        >
-                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                          {t('unlockAiOcrBtn')}
-                        </button>
-                      )}
+                      ) : null}
 
                       <button
                         type="button"
@@ -1013,21 +1144,11 @@ export function SellerDashboardView({
           onSubmit={handleSaveSettings}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 max-w-3xl"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {t('settingsTitle')}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t('settingsDesc')}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenBadgeModal('seller')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/30 rounded-xl"
-            >
-              <Award className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-              {t('badgesBtnLabel')}
-            </button>
+          <div>
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              {t('settingsTitle')}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('settingsDesc')}</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1054,14 +1175,7 @@ export function SellerDashboardView({
                 onChange={(e) => {
                   const nextCampus = e.target.value;
                   setSettingsCampus(nextCampus);
-                  if (nextCampus === CUSTOM_CAMPUS_OPTION) {
-                    const trimmed = customSettingsCampus.trim();
-                    if (trimmed) {
-                      setSettingsPickups(getCampusDefaultPickupSpots(trimmed).join(', '));
-                    }
-                  } else {
-                    setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
-                  }
+                  setSettingsPickups(getCampusDefaultPickupSpots(nextCampus).join(', '));
                 }}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               >
@@ -1070,29 +1184,19 @@ export function SellerDashboardView({
                     {uni}
                   </option>
                 ))}
-                <option value={CUSTOM_CAMPUS_OPTION}>{t('addNewSchoolOption')}</option>
               </select>
+              {onOpenRequestUniversity && (
+                <button
+                  type="button"
+                  onClick={onOpenRequestUniversity}
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <PlusCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  {t('schoolMissingRequestHint')}
+                </button>
+              )}
             </div>
           </div>
-
-          {settingsCampus === CUSTOM_CAMPUS_OPTION && (
-            <div>
-              <label
-                htmlFor="set-custom-campus"
-                className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1"
-              >
-                {t('customSchoolNameLabel')}
-              </label>
-              <input
-                id="set-custom-campus"
-                type="text"
-                value={customSettingsCampus}
-                onChange={(e) => setCustomSettingsCampus(e.target.value)}
-                placeholder={t('customSchoolPlaceholder')}
-                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-700 rounded-xl"
-              />
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -1155,6 +1259,126 @@ export function SellerDashboardView({
               onChange={(e) => setSettingsAnnouncement(e.target.value)}
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
             />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  {t('operatingHoursLabel')}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t('weeklyHoursSub')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mon = settingsSchedule.Mon;
+                    setSettingsSchedule((prev) => ({
+                      ...prev,
+                      Mon: { ...mon },
+                      Tue: { ...mon },
+                      Wed: { ...mon },
+                      Thu: { ...mon },
+                      Fri: { ...mon },
+                    }));
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 rounded-lg transition-colors"
+                >
+                  {t('copyDayToWeekdaysBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const source =
+                      DAYS_SUN_TO_SAT.map((d) => settingsSchedule[d]).find((s) => s.is_open) ??
+                      settingsSchedule.Mon;
+                    setSettingsSchedule((prev) => {
+                      const next = { ...prev };
+                      for (const day of DAYS_SUN_TO_SAT) {
+                        next[day] = { ...source };
+                      }
+                      return next;
+                    });
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t('copyDayToAllBtn')}
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-200/80 dark:divide-slate-700/80 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden">
+              {DAYS_SUN_TO_SAT.map((day: DayOfWeek) => {
+                const entry = settingsSchedule[day];
+                return (
+                  <div
+                    key={day}
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-[130px]">
+                      <span className="w-10 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        {translateWeekday(language, day)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettingsSchedule((prev) => ({
+                            ...prev,
+                            [day]: { ...prev[day], is_open: !prev[day].is_open },
+                          }))
+                        }
+                        aria-pressed={entry.is_open}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                          entry.is_open
+                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {entry.is_open ? t('dayOpenBadge') : t('dayClosedBadge')}
+                      </button>
+                    </div>
+
+                    {entry.is_open ? (
+                      <div className="flex items-center gap-2 text-xs">
+                        <input
+                          type="time"
+                          aria-label={`${translateWeekday(language, day)} open time`}
+                          value={entry.open_time}
+                          onChange={(e) =>
+                            setSettingsSchedule((prev) => ({
+                              ...prev,
+                              [day]: { ...prev[day], open_time: e.target.value },
+                            }))
+                          }
+                          className="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                        <span className="text-slate-400 font-bold">–</span>
+                        <input
+                          type="time"
+                          aria-label={`${translateWeekday(language, day)} close time`}
+                          value={entry.close_time}
+                          onChange={(e) =>
+                            setSettingsSchedule((prev) => ({
+                              ...prev,
+                              [day]: { ...prev[day], close_time: e.target.value },
+                            }))
+                          }
+                          className="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-400 dark:text-slate-500 italic">
+                        {t('dayClosedBadge')}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1253,6 +1477,94 @@ export function SellerDashboardView({
               onChange={(e) => setSettingsBank(e.target.value)}
               className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
             />
+          </div>
+
+          {/* Pro Product Ad slots (Pro merchants only) */}
+          <div className="rounded-2xl border border-amber-300/60 dark:border-amber-500/40 bg-amber-50/60 dark:bg-amber-500/10 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('adSlotManagerTitle')}
+              </span>
+              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                {t('adSlotRulesLabel')}
+              </span>
+            </div>
+
+            {!activeStore.is_pro_member ? (
+              <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300/90">
+                {t('adSlotProOnlyNote')}
+              </p>
+            ) : (
+              <>
+                {storeAdBookings.length > 0 && (
+                  <div className="space-y-1.5">
+                    {storeAdBookings.map((b) => {
+                      const product = storeProducts.find((p) => p.id === b.product_id);
+                      return (
+                        <div
+                          key={`${b.store_id}-${b.product_id}`}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2"
+                        >
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {product?.name ?? `#${b.product_id}`}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                              {t('adSlotDaysLeftPrefix')}{' '}
+                              {Math.max(
+                                0,
+                                Math.ceil(
+                                  (new Date(b.posted_at).getTime() +
+                                    7 * 24 * 60 * 60 * 1000 -
+                                    Date.now()) /
+                                    (24 * 60 * 60 * 1000)
+                                )
+                              )}{' '}
+                              {t('adSlotDaysSuffix')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onCancelAdSlot(activeStore.id, b.product_id)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                            >
+                              {t('reviewDeleteBtn')}
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {storeProducts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                      {t('adSlotBookFromLabel')}
+                    </span>
+                    {storeProducts.map((p) => {
+                      const isBooked = storeAdBookings.some((b) => b.product_id === p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={isBooked}
+                          onClick={() => onBookAdSlot(activeStore.id, p.id, p.name)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                            isBooked
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed line-through'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:-translate-y-0.5'
+                          }`}
+                          title={isBooked ? undefined : t('adSlotBookBtn')}
+                        >
+                          {p.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <div className="pt-2 flex justify-end">
@@ -1405,6 +1717,127 @@ export function SellerDashboardView({
                   {pendingBatchAction === 'verify'
                     ? t('batchVerifyConfirmBtn')
                     : t('batchReadyConfirmBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Break Time Reminder Modal — prompts seller when going on Short Break without a return time */}
+      {breakModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('breakTimeModalTitle')}
+          onClick={() => setBreakModalOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                  <Coffee className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  {t('breakTimeModalTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBreakModalOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label={t('closeBtn')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t('breakTimeModalDesc')}
+              </p>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  {t('breakTimePresetsLabel')}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { mins: 15, label: t('breakPreset15m') },
+                      { mins: 30, label: t('breakPreset30m') },
+                      { mins: 60, label: t('breakPreset1h') },
+                      { mins: 120, label: t('breakPreset2h') },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.mins}
+                      type="button"
+                      onClick={() => {
+                        setBreakUntilInput(addMinutesToTime24(preset.mins));
+                        setBreakTimeError('');
+                      }}
+                      className="px-3 py-2 text-xs font-bold rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="break-until-time-input"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  {t('breakTimeUntilLabel')}
+                </label>
+                <input
+                  id="break-until-time-input"
+                  type="time"
+                  value={breakUntilInput}
+                  onChange={(e) => {
+                    setBreakUntilInput(e.target.value);
+                    if (e.target.value) setBreakTimeError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              {breakTimeError && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{breakTimeError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setBreakModalOpen(false)}
+                  className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl"
+                >
+                  {t('cancelBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanTime = breakUntilInput.trim();
+                    if (!cleanTime) {
+                      setBreakTimeError(t('breakTimeMissingWarn'));
+                      return;
+                    }
+                    onSetStoreStatus(activeStore.id, 'paused', cleanTime);
+                    setBreakModalOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all active:scale-95"
+                >
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('confirmBreakTimeBtn')}
                 </button>
               </div>
             </div>

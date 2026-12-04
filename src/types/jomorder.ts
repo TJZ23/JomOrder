@@ -1,7 +1,52 @@
 export type Language = 'en' | 'bm' | 'zh';
 export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
+export type ProPlan = 'pro_monthly' | 'pro_annual';
+export type StoreStatus = 'open' | 'paused' | 'closed';
+
+export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+
+export interface DailyOperatingHours {
+  is_open: boolean;
+  open_time: string;
+  close_time: string;
+}
+
+export type WeeklySchedule = Record<DayOfWeek, DailyOperatingHours>;
+
+export interface AdSlotBooking {
+  store_id: number;
+  product_id: number;
+  posted_at: string;
+}
+
+export type NotificationKind = 'order' | 'status' | 'ad' | 'pro' | 'system';
+
+export interface UserNotification {
+  id: string;
+  user_id: string | null;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  detail?: string;
+  created_at: string;
+  read: boolean;
+  deleted_at?: string | null;
+}
 export type VendorType = 'Student Merchant' | 'Campus Partner / Cottage Business';
+export type UniversitySector = 'public' | 'private';
+
+export interface CustomUniversity {
+  name: string;
+  short_name: string;
+  sector: UniversitySector;
+  logo_url: string;
+  pickup_spots: string[];
+  source_url?: string;
+  summary?: string;
+  added_at: string;
+}
+
 export type CompletedBy = 'buyer' | 'seller' | null;
 
 export type StoreCategory =
@@ -46,7 +91,6 @@ export interface CampusLeaderboardEntry {
 
 export interface DailyBreakdownOrderEntry {
   id: number;
-  pickup_pin: string;
   buyer_name: string;
   buyer_phone: string;
   pickup_spot: string;
@@ -79,6 +123,7 @@ export interface UserProfile {
   campus: string;
   is_verified: boolean;
   is_student: boolean;
+  pro_plan?: ProPlan | null;
   equipped_badge_id?: string | null;
   show_badge?: boolean;
   created_at: string;
@@ -106,7 +151,13 @@ export interface Store {
   duitnow_qr_url: string;
   bank_details: string;
   is_open: boolean;
+  store_status?: StoreStatus;
+  operating_hours?: string;
+  weekly_schedule?: WeeklySchedule;
+  break_until?: string;
+  break_note?: string;
   is_pro_member: boolean;
+  pro_plan?: ProPlan | null;
   equipped_badge_id?: string | null;
   show_badge?: boolean;
   weekly_sales?: DailySalePoint[];
@@ -149,7 +200,6 @@ export interface AIReceiptScanResult {
 
 export interface Order {
   id: number;
-  pickup_pin: string;
   store_id: number;
   store_name: string;
   buyer_id: string;

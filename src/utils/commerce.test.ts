@@ -8,6 +8,8 @@ import {
   translateWeekday,
 } from '../data/i18n';
 import {
+  DAYS_SUN_TO_SAT,
+  addMinutesToTime24,
   adjustProductStock,
   aggregateWeeklySales,
   buildTelegramChannelText,
@@ -19,19 +21,23 @@ import {
   computePrepSheet,
   computeSellerMetrics,
   computeStoreDailyBreakdown,
+  createDefaultWeeklySchedule,
   evaluateBuyerBadges,
   evaluateSellerBadges,
   extractBankAccountNumber,
   filterSellerOrders,
   filterStores,
+  formatBreakReturnLabel,
   formatRM,
+  formatWeeklyScheduleSummary,
   generateAiReceiptReport,
   generateOrdersCsv,
-  generatePickupPin,
   getAllCampuses,
   getCampusShortName,
   getPreviousOrderStatus,
   getStoreWeeklyChartPoints,
+  getTodayOperatingHoursLabel,
+  getUniversitySector,
   isMalaysianStudentEmail,
   lookupOrdersByOrderOrPhone,
   placeOrderTransition,
@@ -41,6 +47,12 @@ import {
   suggestProductDetails,
   updateOrderStatusTransition,
 } from './commerce';
+import {
+  deriveUniversityShortName,
+  detectMalaysianUniversityAndSector,
+  matchExistingCampusName,
+  recommendMalaysianUniversities,
+} from './universityLookup';
 import type { Order, Product, Store, UserProfile } from '../types/jomorder';
 
 const sampleStore: Store = {
@@ -147,7 +159,6 @@ test('computeDynamicQueueEta adds remaining active queue prep time and new order
   const existingOrders: Order[] = [
     {
       id: 101,
-      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -165,7 +176,6 @@ test('computeDynamicQueueEta adds remaining active queue prep time and new order
     },
     {
       id: 102,
-      pickup_pin: '8823',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'guest',
@@ -297,7 +307,6 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   const orders: Order[] = [
     {
       id: 101,
-      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -341,7 +350,6 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.equal(computeSellerMetrics(1, orders, sampleProducts).totalRevenue, 15.0);
   assert.equal(extractBankAccountNumber(sampleStore.bank_details), '164289001122');
   assert.equal(buildWhatsAppUrl('0123456789', 'Hi'), 'https://wa.me/60123456789?text=Hi');
-  assert.match(generatePickupPin(orders), /^\d{4}$/);
   assert.equal(suggestProductDetails('Karipap Pusing').price, '6.00');
   assert.equal(adjustProductStock(sampleProducts, 102, -5, 'delta')[1].is_available, false);
 });
@@ -392,7 +400,6 @@ test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors,
   const orders: Order[] = [
     {
       id: 101,
-      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -428,7 +435,6 @@ test('achievement title badges unlock based on order/RM milestones and respect s
   const buyerOrders: Order[] = [
     {
       id: 101,
-      pickup_pin: '4821',
       store_id: 1,
       store_name: sampleStore.store_name,
       buyer_id: 'user-ali',
@@ -489,7 +495,6 @@ test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live or
   // 2026-12-01 is Tuesday ('Tue')
   const liveTueOrder: Order = {
     id: 101,
-    pickup_pin: '4821',
     store_id: 1,
     store_name: sampleStore.store_name,
     buyer_id: 'user-ali',
@@ -635,4 +640,97 @@ test('all order statuses can return back to their previous status with proper st
   });
   assert.equal(restoredFromReject.updatedOrder?.status, 'Pending Verification');
   assert.equal(restoredFromReject.products.find((p) => p.id === 102)!.stock, 3);
+});
+
+test('university verification helpers distinguish Malaysian public/private universities and match aliases', () => {
+  assert.equal(getUniversitySector('Universiti Malaya (UM)'), 'public');
+  assert.equal(getUniversitySector("Taylor's University"), 'private');
+  assert.equal(
+    getUniversitySector('Asia Pacific University of Technology & Innovation (APU)', [
+      {
+        name: 'Asia Pacific University of Technology & Innovation (APU)',
+        short_name: 'APU',
+        sector: 'private',
+        logo_url: 'data:image/png;base64,abc',
+        pickup_spots: ['APU Atrium'],
+        added_at: '2026-12-03T10:00:00Z',
+      },
+    ]),
+    'private'
+  );
+
+  assert.equal(
+    matchExistingCampusName('ukm', ['Universiti Malaya (UM)', 'Universiti Kebangsaan Malaysia (UKM)']),
+    'Universiti Kebangsaan Malaysia (UKM)'
+  );
+  assert.equal(deriveUniversityShortName('Universiti Malaysia Sarawak (UNIMAS)'), 'UNIMAS');
+
+  const unimas = detectMalaysianUniversityAndSector(
+    'Universiti Malaysia Sarawak',
+    'Universiti Malaysia Sarawak (UNIMAS) is a public university in Kota Samarahan, Sarawak, Malaysia.'
+  );
+  assert.equal(unimas.isMalaysianUni, true);
+  assert.equal(unimas.sector, 'public');
+
+  const harvard = detectMalaysianUniversityAndSector(
+    'Harvard University',
+    'Harvard University is a private Ivy League research university in Cambridge, Massachusetts, United States.'
+  );
+  assert.equal(harvard.isMalaysianUni, false);
+
+  // Fuzzy & multilingual university recommendations
+  const uniklRecs = recommendMalaysianUniversities('unikl', []);
+  assert.equal(uniklRecs[0]?.shortName, 'UniKL');
+
+  const uniklTypoRecs = recommendMalaysianUniversities('unilk', []);
+  assert.ok(uniklTypoRecs.some((r) => r.shortName === 'UniKL'));
+
+  const southernRecs = recommendMalaysianUniversities('南方', []);
+  assert.equal(southernRecs[0]?.officialName, 'Southern University College (SUC)');
+  assert.equal(southernRecs[0]?.sector, 'private');
+
+  // Already-existing universities are excluded from recommendations & sample matching
+  const excludedRecs = recommendMalaysianUniversities('unikl', ['Universiti Kuala Lumpur (UniKL)']);
+  assert.equal(excludedRecs.some((r) => r.shortName === 'UniKL'), false);
+  assert.equal(
+    matchExistingCampusName('INTI', ['INTI International University']),
+    'INTI International University'
+  );
+  assert.equal(
+    recommendMalaysianUniversities('INTI', ['INTI International University']).some(
+      (r) => r.shortName === 'INTI'
+    ),
+    false
+  );
+});
+
+test('weekly operating schedule (Sun-Sat) and break return time helpers format cleanly', () => {
+  assert.deepEqual(DAYS_SUN_TO_SAT, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+
+  const schedule = createDefaultWeeklySchedule({
+    Sun: { is_open: true, open_time: '11:00', close_time: '15:00' },
+    Fri: { is_open: false, open_time: '09:00', close_time: '18:00' },
+  });
+  const summaryEn = formatWeeklyScheduleSummary(schedule, 'en');
+  assert.ok(summaryEn.includes('Sun 11:00 AM – 3:00 PM'));
+  assert.ok(summaryEn.includes('Mon–Thu 9:00 AM – 6:00 PM'));
+  assert.ok(!summaryEn.includes('Fri '));
+
+  const fridaySample = new Date('2026-12-04T10:00:00');
+  assert.equal(
+    getTodayOperatingHoursLabel({ weekly_schedule: schedule }, 'en', fridaySample),
+    'Today (Fri): Closed'
+  );
+  assert.equal(
+    getTodayOperatingHoursLabel({ weekly_schedule: schedule }, 'zh', new Date('2026-12-06T10:00:00')),
+    '今日（周日）：上午 11:00 – 下午 3:00'
+  );
+
+  assert.equal(addMinutesToTime24(30, new Date('2026-12-04T14:45:00')), '15:15');
+  assert.equal(addMinutesToTime24(60, new Date('2026-12-04T23:30:00')), '00:30');
+
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'en'), 'Back at 3:00 PM');
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'bm'), 'Kembali pada 3:00 PTG');
+  assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'zh'), '下午 3:00 恢复营业');
+  assert.equal(formatBreakReturnLabel({}, 'en'), '');
 });
