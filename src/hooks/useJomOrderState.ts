@@ -42,7 +42,6 @@ import {
   formatRM,
   formatWeeklyScheduleSummary,
   generateAiReceiptReport,
-  getAllCampuses,
   getCampusDefaultPickupSpots,
   getPreviousOrderStatus,
   isMalaysianStudentEmail,
@@ -232,12 +231,13 @@ export function useJomOrderState() {
 
   const availableCampuses = useMemo(
     () =>
-      getAllCampuses(
-        stores,
-        [...MALAYSIAN_UNIVERSITIES, ...customUniversities.map((u) => u.name)],
-        users
+      Array.from(
+        new Set([
+          ...MALAYSIAN_UNIVERSITIES,
+          ...customUniversities.map((u) => u.name.trim()).filter(Boolean),
+        ])
       ),
-    [stores, users, customUniversities]
+    [customUniversities]
   );
 
   const activeSellerStore = useMemo(() => {

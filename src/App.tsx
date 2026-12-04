@@ -260,6 +260,7 @@ export default function App() {
             onChangeProductStock={changeProductStock}
             onDeleteProduct={deleteProduct}
             onOpenCreateStore={handleOpenCreateStore}
+            onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
             onOpenShareShop={(store) => setShareShopStore(store)}
             onOpenProModal={() => setProModalOpen(true)}
             onOpenBadgeModal={handleOpenBadgeModal}
@@ -350,6 +351,7 @@ export default function App() {
         onRegisterPending={registerPendingUser}
         onVerifyOtp={verifyUserOtp}
         onSellerVerified={() => setCreateStoreModalOpen(true)}
+        onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
       />
 
       <CreateStoreModal
@@ -361,6 +363,7 @@ export default function App() {
         onClose={() => setCreateStoreModalOpen(false)}
         onCreateStore={createStore}
         onRequireAuth={() => handleOpenAuth('signup')}
+        onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
       />
 
       {selectedStore && (
