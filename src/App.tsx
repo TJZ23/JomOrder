@@ -54,7 +54,6 @@ export default function App() {
     navigateTo,
     signIn,
     registerPendingUser,
-    verifyUserOtp,
     logout,
     setCartQty,
     setCartNote,
@@ -338,7 +337,6 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signIn}
         onRegisterPending={registerPendingUser}
-        onVerifyOtp={verifyUserOtp}
         onSellerVerified={() => setCreateStoreModalOpen(true)}
         onOpenRequestUniversity={() => setRequestUniModalOpen(true)}
       />

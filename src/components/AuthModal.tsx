@@ -13,7 +13,10 @@ interface AuthModalProps {
   customUniversities?: CustomUniversity[];
   language: Language;
   onClose: () => void;
-  onSignIn: (email: string, password: string) => { ok: boolean; error?: string; user?: UserProfile };
+  onSignIn: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string; user?: UserProfile }>;
   onRegisterPending: (input: {
     full_name: string;
     email: string;
@@ -21,8 +24,12 @@ interface AuthModalProps {
     role: UserRole;
     campus: string;
     password: string;
-  }) => { ok: boolean; error?: string; user?: UserProfile };
-  onVerifyOtp: (userId: string) => void;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+    user?: UserProfile;
+    requiresEmailConfirmation?: boolean;
+  }>;
   onSellerVerified: () => void;
   onOpenRequestUniversity?: () => void;
 }
@@ -36,7 +43,6 @@ export function AuthModal({
   onClose,
   onSignIn,
   onRegisterPending,
-  onVerifyOtp,
   onSellerVerified,
   onOpenRequestUniversity,
 }: AuthModalProps) {
@@ -48,6 +54,8 @@ export function AuthModal({
   );
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -72,24 +80,33 @@ export function AuthModal({
 
   const isEduMy = isMalaysianStudentEmail(signUpEmail);
 
-  const handleSignInSubmit = (e: React.FormEvent) => {
+  const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     if (!loginEmail.trim() || !loginPassword.trim()) {
       setError(t('authErrMissingCreds'));
       return;
     }
-    const result = onSignIn(loginEmail, loginPassword);
-    if (!result.ok) {
-      setError(result.error ?? t('authErrSignInFail'));
-      return;
+    setIsSubmitting(true);
+    try {
+      const result = await onSignIn(loginEmail, loginPassword);
+      if (!result.ok) {
+        setError(result.error ?? t('authErrSignInFail'));
+        return;
+      }
+      onClose();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : t('authErrSignInFail'));
+    } finally {
+      setIsSubmitting(false);
     }
-    onClose();
   };
 
-  const handleSignUpSubmit = (e: React.FormEvent) => {
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     if (!fullName.trim() || !signUpEmail.trim() || !phone.trim()) {
       setError(t('authErrMissingSignup'));
       return;
@@ -108,23 +125,33 @@ export function AuthModal({
       return;
     }
 
-    const result = onRegisterPending({
-      full_name: fullName,
-      email: signUpEmail,
-      phone,
-      role,
-      campus: resolvedCampus,
-      password: signUpPassword,
-    });
-    if (!result.ok || !result.user) {
-      setError(result.error ?? t('registrationFailed'));
-      return;
-    }
-    onVerifyOtp(result.user.id);
-    const wasSeller = result.user.role === 'seller';
-    onClose();
-    if (wasSeller) {
-      onSellerVerified();
+    setIsSubmitting(true);
+    try {
+      const result = await onRegisterPending({
+        full_name: fullName,
+        email: signUpEmail,
+        phone,
+        role,
+        campus: resolvedCampus,
+        password: signUpPassword,
+      });
+      if (!result.ok || !result.user) {
+        setError(result.error ?? t('registrationFailed'));
+        return;
+      }
+      if (result.requiresEmailConfirmation) {
+        setMode('signin');
+        setLoginEmail(result.user.email);
+        setSuccess(t('authSignupConfirm'));
+        return;
+      }
+      const wasSeller = result.user.role === 'seller';
+      onClose();
+      if (wasSeller) onSellerVerified();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : t('registrationFailed'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -165,6 +192,7 @@ export function AuthModal({
               onClick={() => {
                 setMode('signin');
                 setError('');
+                setSuccess('');
               }}
               className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
                 mode === 'signin'
@@ -179,6 +207,7 @@ export function AuthModal({
               onClick={() => {
                 setMode('signup');
                 setError('');
+                setSuccess('');
               }}
               className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
                 mode === 'signup'
@@ -191,6 +220,14 @@ export function AuthModal({
         </div>
 
         <div className="p-6">
+          {success && (
+            <div
+              className="mb-4 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs"
+              role="status"
+            >
+              {success}
+            </div>
+          )}
           {error && (
             <div
               className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs"
@@ -232,9 +269,10 @@ export function AuthModal({
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
+                disabled={isSubmitting}
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors"
               >
-                {t('signInTab')}
+                {isSubmitting ? t('authWorking') : t('signInTab')}
               </button>
             </form>
           )}
@@ -367,9 +405,10 @@ export function AuthModal({
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
+                disabled={isSubmitting}
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors"
               >
-                {t('signUpTab')}
+                {isSubmitting ? t('authWorking') : t('signUpTab')}
               </button>
             </form>
           )}

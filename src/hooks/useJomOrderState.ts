@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { getTranslation, translateOrderStatus } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import type {
@@ -40,7 +41,10 @@ import {
   slugifyStoreName,
   updateOrderStatusTransition,
 } from '../utils/commerce';
+import { createClient } from '../utils/supabase/client';
 import { useLocalStorage } from './useLocalStorage';
+
+const supabase = createClient();
 
 const STORAGE_KEYS = {
   users: 'jomorder_v2_users',
@@ -49,7 +53,6 @@ const STORAGE_KEYS = {
   orders: 'jomorder_v2_orders',
   reviews: 'jomorder_v2_reviews',
   adBookings: 'jomorder_v2_ad_bookings',
-  currentUserId: 'jomorder_v2_current_user_id',
   carts: 'jomorder_v2_carts',
   cartNotes: 'jomorder_v2_cart_notes',
   prepChecked: 'jomorder_v2_prep_checked',
@@ -75,10 +78,7 @@ export function useJomOrderState() {
     STORAGE_KEYS.notifications,
     []
   );
-  const [currentUserId, setCurrentUserId] = useLocalStorage<string | null>(
-    STORAGE_KEYS.currentUserId,
-    null
-  );
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [cartsByStore, setCartsByStore] = useLocalStorage<Record<number, CartMap>>(
     STORAGE_KEYS.carts,
     {}
@@ -110,6 +110,17 @@ export function useJomOrderState() {
   const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
   const [sellerActiveStoreId, setSellerActiveStoreId] = useState<number | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    setUsers((previous) => {
+      if (!previous.some((user) => user.password !== undefined)) return previous;
+      return previous.map((user) => {
+        const sanitizedUser = { ...user };
+        delete sanitizedUser.password;
+        return sanitizedUser;
+      });
+    });
+  }, [setUsers]);
 
   // Clear legacy pre-seeded demo storage keys once on initialization
   useEffect(() => {
@@ -184,6 +195,75 @@ export function useJomOrderState() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2000);
   }, []);
+
+  const updateSignedInUser = useCallback(
+    (authUser: User) => {
+      const metadata = authUser.user_metadata;
+      const email = authUser.email ?? '';
+      const profile: UserProfile = {
+        id: authUser.id,
+        email,
+        full_name:
+          typeof metadata.full_name === 'string' && metadata.full_name.trim()
+            ? metadata.full_name.trim()
+            : email,
+        phone: typeof metadata.phone === 'string' ? metadata.phone : '',
+        role: metadata.role === 'seller' ? 'seller' : 'buyer',
+        campus:
+          typeof metadata.campus === 'string' && metadata.campus.trim()
+            ? metadata.campus.trim()
+            : MALAYSIAN_UNIVERSITIES[0],
+        is_verified: Boolean(authUser.email_confirmed_at),
+        is_student: isMalaysianStudentEmail(email),
+        created_at: authUser.created_at,
+      };
+
+      setUsers((previous) => {
+        const existing = previous.find((user) => user.id === profile.id);
+        return existing
+          ? previous.map((user) => (user.id === profile.id ? { ...user, ...profile } : user))
+          : [...previous, profile];
+      });
+      setCurrentUserId(profile.id);
+      return profile;
+    },
+    [setUsers]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        updateSignedInUser(session.user);
+      } else {
+        setCurrentUserId(null);
+      }
+    });
+
+    void supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          addToast(error.message, 'error');
+          return;
+        }
+        if (data.session?.user) updateSignedInUser(data.session.user);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          addToast(error instanceof Error ? error.message : 'Unable to restore your session.', 'error');
+        }
+      });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [addToast, updateSignedInUser]);
 
   // Toast + persistent notification in one shot; targeted at the current user.
   const notify = useCallback(
@@ -326,76 +406,99 @@ export function useJomOrderState() {
   }, []);
 
   const signIn = useCallback(
-    (
+    async (
       email: string,
       password: string
-    ): { ok: boolean; error?: string; user?: UserProfile } => {
-      const normalized = email.trim().toLowerCase();
-      const found = users.find((u) => u.email.toLowerCase() === normalized);
-      if (!found || found.password !== password) {
-        return { ok: false, error: getTranslation(language, 'authErrSignInFail') };
+    ): Promise<{ ok: boolean; error?: string; user?: UserProfile }> => {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) return { ok: false, error: error.message };
+        if (!data.user) {
+          return { ok: false, error: getTranslation(language, 'authErrSignInFail') };
+        }
+
+        const user = updateSignedInUser(data.user);
+        addToast(`${getTranslation(language, 'toastWelcomeBack')} ${user.full_name}!`, 'success');
+        if (user.role === 'seller') {
+          const firstOwned = stores.find((store) => store.owner_id === user.id);
+          if (firstOwned) setSellerActiveStoreId(firstOwned.id);
+        }
+        return { ok: true, user };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : getTranslation(language, 'authErrSignInFail'),
+        };
       }
-      setCurrentUserId(found.id);
-      addToast(`${getTranslation(language, 'toastWelcomeBack')} ${found.full_name}!`, 'success');
-      if (found.role === 'seller') {
-        const firstOwned = stores.find((s) => s.owner_id === found.id);
-        if (firstOwned) setSellerActiveStoreId(firstOwned.id);
-      }
-      return { ok: true, user: found };
     },
-    [users, stores, language, setCurrentUserId, addToast]
+    [stores, language, updateSignedInUser, addToast]
   );
 
   const registerPendingUser = useCallback(
-    (input: {
+    async (input: {
       full_name: string;
       email: string;
       phone: string;
       role: UserRole;
       campus: string;
       password: string;
-    }): { ok: boolean; error?: string; user?: UserProfile } => {
-      const normalized = input.email.trim().toLowerCase();
-      if (users.some((u) => u.email.toLowerCase() === normalized)) {
-        return { ok: false, error: getTranslation(language, 'emailAlreadyExists') };
-      }
-      const isEdu = isMalaysianStudentEmail(normalized);
-      const newUser: UserProfile = {
-        id: `user-${Date.now()}`,
-        email: normalized,
-        password: input.password,
-        full_name: input.full_name.trim(),
-        phone: normalizeMalaysianPhone(input.phone),
-        role: input.role,
-        campus: input.campus || MALAYSIAN_UNIVERSITIES[0],
-        is_verified: true,
-        is_student: isEdu,
-        created_at: new Date().toISOString(),
-      };
-      setUsers((prev) => [...prev, newUser]);
-      return { ok: true, user: newUser };
-    },
-    [users, language, setUsers]
-  );
+    }): Promise<{
+      ok: boolean;
+      error?: string;
+      user?: UserProfile;
+      requiresEmailConfirmation?: boolean;
+    }> => {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: input.email.trim(),
+          password: input.password,
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              full_name: input.full_name.trim(),
+              phone: normalizeMalaysianPhone(input.phone),
+              role: input.role,
+              campus: input.campus.trim(),
+            },
+          },
+        });
+        if (error) return { ok: false, error: error.message };
+        if (!data.user) {
+          return { ok: false, error: getTranslation(language, 'registrationFailed') };
+        }
 
-  const verifyUserOtp = useCallback(
-    (userId: string) => {
-      setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, is_verified: true } : u))
-      );
-      setCurrentUserId(userId);
-      addToast(getTranslation(language, 'toastAccountVerified'), 'success');
+        const user = updateSignedInUser(data.user);
+        if (!data.session) setCurrentUserId(null);
+        return { ok: true, user, requiresEmailConfirmation: !data.session };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : getTranslation(language, 'registrationFailed'),
+        };
+      }
     },
-    [language, setUsers, setCurrentUserId, addToast]
+    [language, updateSignedInUser]
   );
 
   const logout = useCallback(() => {
-    setCurrentUserId(null);
-    if (activePage === 'seller-dashboard') {
-      setActivePage('marketplace');
-    }
-    addToast(getTranslation(language, 'toastLoggedOut'), 'info');
-  }, [language, setCurrentUserId, activePage, addToast]);
+    void supabase.auth
+      .signOut()
+      .then(({ error }) => {
+        if (error) {
+          addToast(error.message, 'error');
+          return;
+        }
+        setCurrentUserId(null);
+        if (activePage === 'seller-dashboard') setActivePage('marketplace');
+        addToast(getTranslation(language, 'toastLoggedOut'), 'info');
+      })
+      .catch((error: unknown) => {
+        addToast(error instanceof Error ? error.message : 'Unable to sign out.', 'error');
+      });
+  }, [language, activePage, addToast]);
 
   const setCartQty = useCallback(
     (storeId: number, productId: number, qty: number) => {
@@ -1046,7 +1149,6 @@ export function useJomOrderState() {
     navigateTo,
     signIn,
     registerPendingUser,
-    verifyUserOtp,
     logout,
     setCartQty,
     setCartNote,
