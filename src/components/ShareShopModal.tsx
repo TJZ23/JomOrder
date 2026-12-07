@@ -261,13 +261,15 @@ export function ShareShopModal({
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-5">
-                  <div className="bg-white p-2.5 rounded-2xl shadow-md shrink-0">
-                    <img
-                      src={store.duitnow_qr_url}
-                      alt={store.store_name}
-                      className="w-32 h-36 object-contain"
-                    />
-                  </div>
+                  {store.duitnow_qr_url && (
+                    <div className="bg-white p-2.5 rounded-2xl shadow-md shrink-0">
+                      <img
+                        src={store.duitnow_qr_url}
+                        alt={store.store_name}
+                        className="w-32 h-36 object-contain"
+                      />
+                    </div>
+                  )}
 
                   <div className="flex-1 text-center sm:text-left space-y-2">
                     <h3 className="font-display text-xl font-extrabold leading-tight">

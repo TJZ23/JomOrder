@@ -163,7 +163,6 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     price_rm: 12,
     billing_period: 'monthly',
     perks: [
-      'AI Smart Receipt OCR Auto-Verify (99.2% match)',
       'Dynamic Queue ETA Optimization engine',
       'Unlimited products & CSV order export',
       'Multi-channel TikTok / XHS & Printable Tent Card',

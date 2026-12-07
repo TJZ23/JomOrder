@@ -31,7 +31,7 @@ import {
   normalizeMalaysianPhone,
   resolveStorePickupLocations,
 } from '../utils/commerce';
-import { PaymentGatewaySection, type VerifiedPaymentResult } from './PaymentGatewaySection';
+import { PaymentGatewaySection, type PaymentProof } from './PaymentGatewaySection';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -51,7 +51,6 @@ interface CheckoutModalProps {
     items: ReturnType<typeof computeCartSummary>['items'];
     paymentProofUrl: string;
     paymentMethod?: PaymentMethod;
-    paymentRef?: string;
     paymentSummary?: string;
   }) => Order;
   onViewOrders: () => void;
@@ -81,7 +80,7 @@ export function CheckoutModal({
   const [selectedPickupSpot, setSelectedPickupSpot] = useState(
     campusPickupLocations[0] ?? 'Campus Pickup Booth'
   );
-  const [verifiedPayment, setVerifiedPayment] = useState<VerifiedPaymentResult | null>(null);
+  const [paymentProof, setPaymentProof] = useState<PaymentProof | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('ewallet');
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
@@ -128,7 +127,7 @@ export function CheckoutModal({
 
   const handleClose = () => {
     setConfirmedOrder(null);
-    setVerifiedPayment(null);
+    setPaymentProof(null);
     setPaymentMethod('ewallet');
     setError('');
     onClose();
@@ -174,10 +173,8 @@ export function CheckoutModal({
       setError(t('errEmptyBag'));
       return;
     }
-    if (!verifiedPayment?.proofUrl) {
-      setError(
-        paymentMethod === 'ewallet' ? t('errNeedReceipt') : t('errCompletePaymentFirst')
-      );
+    if (!paymentProof?.proofUrl) {
+      setError(t('errNeedReceipt'));
       return;
     }
 
@@ -187,10 +184,9 @@ export function CheckoutModal({
       buyerPhone,
       pickupSpot: selectedPickupSpot,
       items: summary.items,
-      paymentProofUrl: verifiedPayment.proofUrl,
-      paymentMethod: verifiedPayment.method,
-      paymentRef: verifiedPayment.reference,
-      paymentSummary: verifiedPayment.summary,
+      paymentProofUrl: paymentProof.proofUrl,
+      paymentMethod: paymentProof.method,
+      paymentSummary: paymentProof.summary,
     });
     setConfirmedOrder(newOrder);
   };
@@ -454,7 +450,7 @@ export function CheckoutModal({
 
                 {/* Right Column: DuitNow QR & Authentic Payment Methods */}
                 <div className="lg:col-span-5 space-y-4">
-                  {paymentMethod === 'ewallet' && (
+                  {paymentMethod === 'ewallet' && store.duitnow_qr_url && (
                     <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-3">
                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
                         <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
@@ -493,30 +489,37 @@ export function CheckoutModal({
                             <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
                             <span>{t('copyAmountBtn')}</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyText(bankAccountNumber, t('accountNumLabel'))}
-                            className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
-                          >
-                            <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
-                            <span>{t('copyBankBtn')}</span>
-                          </button>
+                          {bankAccountNumber && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText(bankAccountNumber, t('accountNumLabel'))
+                              }
+                              className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
+                            >
+                              <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                              <span>{t('copyBankBtn')}</span>
+                            </button>
+                          )}
                         </div>
                       </div>
+                    </div>
+                  )}
+                  {paymentMethod === 'ewallet' && !store.duitnow_qr_url && (
+                    <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-4 text-xs text-amber-900 dark:text-amber-200">
+                      {t('storeQrUnavailable')}
                     </div>
                   )}
 
                   <PaymentGatewaySection
                     idPrefix="checkout"
                     amountRm={summary.total_price}
-                    recipientName={store.store_name}
                     bankDetails={store.bank_details}
                     language={language}
                     activeMethod={paymentMethod}
                     onMethodChange={setPaymentMethod}
-                    verifiedPayment={verifiedPayment}
-                    onPaymentVerified={setVerifiedPayment}
-                    onNotify={onNotify}
+                    paymentProof={paymentProof}
+                    onPaymentProofChange={setPaymentProof}
                     onError={setError}
                   />
                 </div>

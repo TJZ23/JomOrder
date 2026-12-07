@@ -1,16 +1,7 @@
-import { AlertCircle, Sparkles, Upload, Wand2, X } from 'lucide-react';
+import { AlertCircle, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getTranslation, translateProductTag } from '../data/i18n';
-import {
-  BROWNIE_BAR_ARTWORK,
-  MATCHA_LATTE_ARTWORK,
-  PASTRY_BOX_ARTWORK,
-  TEXTBOOK_ARTWORK,
-  VINTAGE_TEE_ARTWORK,
-  WIRELESS_MOUSE_ARTWORK,
-} from '../data/svgAssets';
 import type { Language, Product } from '../types/jomorder';
-import { suggestProductDetails } from '../utils/commerce';
 import { ProductImage } from './ProductImage';
 
 interface ProductEditorModalProps {
@@ -27,88 +18,7 @@ interface ProductEditorModalProps {
     image_url: string;
     tags: string[];
   }) => void;
-  onNotify: (text: string, type?: 'success' | 'info' | 'warning') => void;
 }
-
-interface DropPreset {
-  labels: Record<Language, string>;
-  name: string;
-  description: string;
-  price: string;
-  stock: string;
-  prepTime: string;
-  tags: string[];
-  image_url: string;
-}
-
-const CAMPUS_DROP_PRESETS: DropPreset[] = [
-  {
-    labels: { en: 'Matcha Latte', bm: 'Matcha Latte Ais', zh: '冰抹茶拿铁' },
-    name: 'Iced Ceremonial Matcha Latte',
-    description:
-      'Uji ceremonial grade matcha whisked to order with creamy oat milk over crystal ice.',
-    price: '7.50',
-    stock: '20',
-    prepTime: '4',
-    tags: ['Best Seller', 'Iced'],
-    image_url: MATCHA_LATTE_ARTWORK,
-  },
-  {
-    labels: { en: 'Karipap Pusing', bm: 'Karipap Pusing', zh: '酥皮咖喱角' },
-    name: 'Crispy Karipap Pusing (5 pcs)',
-    description:
-      'Flaky spiral-layered curry puffs filled with spiced potato, chicken & curry leaves.',
-    price: '6.00',
-    stock: '25',
-    prepTime: '4',
-    tags: ['Hot Batch', 'Halal'],
-    image_url: '/src/assets/images/product_karipap_pusing_1796141201413.jpg',
-  },
-  {
-    labels: { en: 'Fudgy Brownie', bm: 'Brownie Coklat', zh: '海盐布朗尼' },
-    name: 'Valrhona Sea Salt Brownie Slab',
-    description:
-      'Rich 70% dark chocolate brownie topped with Maldon sea salt flakes.',
-    price: '6.00',
-    stock: '18',
-    prepTime: '3',
-    tags: ['Fresh Batch', 'Halal'],
-    image_url: BROWNIE_BAR_ARTWORK,
-  },
-  {
-    labels: { en: 'Vintage Tee', bm: 'Baju Vintaj', zh: '复古潮 Tee' },
-    name: '90s Washed Charcoal Vintage Tee',
-    description:
-      'Curated boxy heavyweight cotton tee in crisp condition. Freshly laundered & steamed.',
-    price: '24.00',
-    stock: '1',
-    prepTime: '2',
-    tags: ['1-of-1 Thrift'],
-    image_url: VINTAGE_TEE_ARTWORK,
-  },
-  {
-    labels: { en: 'Exam Notes', bm: 'Nota Peperiksaan', zh: '高分复习笔记' },
-    name: 'Calculus & Linear Algebra Past-Year Bundle',
-    description:
-      'Neat printed & bound exam revision notes with worked tutorial solutions and sticky tabs.',
-    price: '15.00',
-    stock: '5',
-    prepTime: '2',
-    tags: ['Exam Ready'],
-    image_url: TEXTBOOK_ARTWORK,
-  },
-  {
-    labels: { en: 'Pastry Box', bm: 'Kotak Pastri', zh: '手工烘焙礼盒' },
-    name: 'Artisan Campus Butter Pastry Box (4 pcs)',
-    description:
-      'Golden flaky croissants & pandan danishes baked fresh at 7:00 AM for self-pickup.',
-    price: '14.00',
-    stock: '12',
-    prepTime: '5',
-    tags: ['Halal', 'Fresh Batch'],
-    image_url: PASTRY_BOX_ARTWORK,
-  },
-];
 
 const QUICK_TAG_OPTIONS = [
   'Best Seller',
@@ -127,16 +37,15 @@ export function ProductEditorModal({
   language,
   onClose,
   onSaveProduct,
-  onNotify,
 }: ProductEditorModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  const [stock, setStock] = useState('15');
+  const [stock, setStock] = useState('0');
   const [prepTime, setPrepTime] = useState('4');
-  const [imageUrl, setImageUrl] = useState(MATCHA_LATTE_ARTWORK);
-  const [tags, setTags] = useState<string[]>(['Fresh Batch']);
+  const [imageUrl, setImageUrl] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -153,10 +62,10 @@ export function ProductEditorModal({
       setName('');
       setDescription('');
       setPrice('');
-      setStock('15');
+      setStock('0');
       setPrepTime('4');
-      setImageUrl(MATCHA_LATTE_ARTWORK);
-      setTags(['Fresh Batch']);
+      setImageUrl('');
+      setTags([]);
     }
     setError('');
   }, [isOpen, editingProduct]);
@@ -171,27 +80,6 @@ export function ProductEditorModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const handleApplyPreset = (preset: DropPreset) => {
-    setName(preset.name);
-    setDescription(preset.description);
-    setPrice(preset.price);
-    setStock(preset.stock);
-    setPrepTime(preset.prepTime);
-    setTags(preset.tags);
-    setImageUrl(preset.image_url);
-    setError('');
-    onNotify(`${t('toastAppliedPresetPrefix')} "${preset.labels[language]}"`, 'info');
-  };
-
-  const handleAiAutoFill = () => {
-    const suggestion = suggestProductDetails(name || 'Matcha');
-    setDescription(suggestion.description);
-    if (!price) setPrice(suggestion.price);
-    setPrepTime(suggestion.prepTime);
-    setTags(suggestion.tags);
-    onNotify(t('toastAiAutofilled'), 'info');
-  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -234,12 +122,12 @@ export function ProductEditorModal({
 
     onSaveProduct({
       name: name.trim(),
-      description: description.trim() || t('prodDescPlaceholder'),
+      description: description.trim(),
       price: parsedPrice,
       stock: parsedStock,
       prep_time_minutes: Number.isFinite(parsedPrep) && parsedPrep > 0 ? parsedPrep : 4,
-      image_url: imageUrl.trim() || WIRELESS_MOUSE_ARTWORK,
-      tags: tags.length > 0 ? tags : ['Fresh Drop'],
+      image_url: imageUrl.trim(),
+      tags,
     });
     onClose();
   };
@@ -281,27 +169,6 @@ export function ProductEditorModal({
             </div>
           )}
 
-          {!editingProduct && (
-            <div className="bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 space-y-2.5">
-              <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                {t('presetsBannerTitle')}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {CAMPUS_DROP_PRESETS.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => handleApplyPreset(preset)}
-                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-600 hover:text-white border border-emerald-200 dark:border-emerald-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors shadow-2xs"
-                  >
-                    {preset.labels[language]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
             <div className="sm:col-span-4">
               <div className="h-36 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
@@ -325,19 +192,9 @@ export function ProductEditorModal({
 
             <div className="sm:col-span-8 space-y-3.5">
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="prod-name" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('itemTitleLabel')}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleAiAutoFill}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
-                  >
-                    <Wand2 className="w-3 h-3" aria-hidden="true" />
-                    {t('aiAutoFillCopyBtn')}
-                  </button>
-                </div>
+                <label htmlFor="prod-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {t('itemTitleLabel')}
+                </label>
                 <input
                   id="prod-name"
                   type="text"

@@ -1,7 +1,6 @@
 import { getTranslation, translateWeekday } from '../data/i18n';
 import type {
   AchievementBadge,
-  AIReceiptScanResult,
   CampusLeaderboardEntry,
   CartMap,
   CartNotesMap,
@@ -9,7 +8,6 @@ import type {
   CustomUniversity,
   DailyBreakdownOrderEntry,
   DailyOperatingHours,
-  DailySalePoint,
   DailySalesBreakdown,
   DayOfWeek,
   Language,
@@ -207,7 +205,6 @@ export interface PlaceOrderInput {
   items: OrderItem[];
   paymentProofUrl: string;
   paymentMethod?: PaymentMethod;
-  paymentRef?: string;
   paymentSummary?: string;
   orders: Order[];
   products: Product[];
@@ -230,7 +227,6 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     items,
     paymentProofUrl,
     paymentMethod,
-    paymentRef,
     paymentSummary,
     orders,
     products,
@@ -279,7 +275,6 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     total_price,
     payment_proof_url: paymentProofUrl,
     ...(paymentMethod ? { payment_method: paymentMethod } : {}),
-    ...(paymentRef ? { payment_ref: paymentRef } : {}),
     ...(paymentSummary ? { payment_summary: paymentSummary } : {}),
     status: 'Pending Verification',
     completed_by: null,
@@ -499,25 +494,6 @@ export function computeSellerMetrics(storeId: number, orders: Order[], products:
   };
 }
 
-export function aggregateWeeklySales(stores: Store[], campusFilter: string | 'All' = 'All'): DailySalePoint[] {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const totals = new Map<string, number>(days.map((d) => [d, 0]));
-
-  const relevantStores =
-    campusFilter === 'All' ? stores : stores.filter((s) => s.campus === campusFilter);
-
-  for (const store of relevantStores) {
-    for (const point of store.weekly_sales ?? []) {
-      totals.set(point.day, (totals.get(point.day) ?? 0) + point.amount_rm);
-    }
-  }
-
-  return days.map((day) => ({
-    day,
-    amount_rm: totals.get(day) ?? 0,
-  }));
-}
-
 export interface PrepItemAggregation {
   product_id: number;
   name: string;
@@ -622,17 +598,6 @@ export function buildTelegramChannelText(store: Store, storeProducts: Product[])
   ].join('\n');
 }
 
-export function generateAiReceiptReport(order: Order): AIReceiptScanResult {
-  const randomDigits = String(Math.floor(100000 + Math.random() * 899999));
-  return {
-    detected_amount: order.total_price,
-    is_amount_match: true,
-    reference_no: `DN-${randomDigits}`,
-    payment_channel: 'DuitNow QR',
-    confidence_score: 99.2,
-  };
-}
-
 function escapeCsvCell(value: string | number): string {
   const str = String(value);
   if (/[",\n]/.test(str)) {
@@ -691,69 +656,6 @@ export function lookupOrdersByOrderOrPhone(allOrders: Order[], query: string): O
     if (order.buyer_name.toLowerCase().includes(cleaned)) return true;
     return false;
   });
-}
-
-export function suggestProductDetails(productName: string): {
-  description: string;
-  price: string;
-  prepTime: string;
-  tags: string[];
-} {
-  const lower = productName.toLowerCase();
-
-  if (lower.includes('matcha') || lower.includes('latte') || lower.includes('iced')) {
-    return {
-      description:
-        'First-harvest Uji matcha whisked to order with creamy oat or fresh milk over crystal ice.',
-      price: '7.50',
-      prepTime: '4',
-      tags: ['Best Seller', 'Iced'],
-    };
-  }
-  if (lower.includes('karipap') || lower.includes('puff') || lower.includes('curry')) {
-    return {
-      description:
-        'Crispy golden spiral karipap pusing stuffed with spiced potato & tender chicken.',
-      price: '6.00',
-      prepTime: '4',
-      tags: ['Hot Batch', 'Halal'],
-    };
-  }
-  if (lower.includes('brownie') || lower.includes('chocolate') || lower.includes('cookie')) {
-    return {
-      description:
-        'Fudgy 70% dark chocolate bake topped with Maldon sea salt crystals.',
-      price: '6.00',
-      prepTime: '3',
-      tags: ['Fresh Batch', 'Halal'],
-    };
-  }
-  if (lower.includes('tee') || lower.includes('shirt') || lower.includes('vintage')) {
-    return {
-      description:
-        'Curated 90s heavyweight cotton piece in crisp thrift condition. Freshly laundered & steamed.',
-      price: '22.00',
-      prepTime: '2',
-      tags: ['1-of-1 Thrift'],
-    };
-  }
-  if (lower.includes('notes') || lower.includes('calculus') || lower.includes('exam')) {
-    return {
-      description:
-        'Clean semester pass-down bundle with worked past-year exam tutorials and sticky tabs.',
-      price: '15.00',
-      prepTime: '2',
-      tags: ['Exam Ready'],
-    };
-  }
-
-  return {
-    description:
-      'Freshly prepared for direct campus self-pickup with instant DuitNow QR checkout.',
-    price: '8.00',
-    prepTime: '5',
-    tags: ['Fresh Drop'],
-  };
 }
 
 export function formatOrderTimestamp(iso: string): string {
@@ -1019,7 +921,9 @@ export function computeCampusLeaderboard(
 
     const storeWeeklyTotals = campusStores.map((store) => ({
       name: store.store_name,
-      total: (store.weekly_sales ?? []).reduce((sum, pt) => sum + pt.amount_rm, 0),
+      total: campusOrders
+        .filter((order) => order.store_id === store.id && order.status !== 'Rejected')
+        .reduce((sum, order) => sum + order.total_price, 0),
     }));
     const weeklyGmv = storeWeeklyTotals.reduce((sum, s) => sum + s.total, 0);
     storeWeeklyTotals.sort((a, b) => b.total - a.total);
@@ -1124,11 +1028,8 @@ export function evaluateSellerBadges(store: Store | null, orders: Order[]): Achi
 
   const validStoreOrders = orders.filter((o) => o.store_id === store.id && o.status !== 'Rejected');
   const liveAmount = validStoreOrders.reduce((sum, o) => sum + o.total_price, 0);
-  const weeklyAmount = (store.weekly_sales ?? []).reduce((sum, pt) => sum + pt.amount_rm, 0);
-
-  const currentAmountRm = Math.round(Math.max(liveAmount, weeklyAmount) * 100) / 100;
-  const historicalOrderEstimate = weeklyAmount > 0 ? Math.max(1, Math.round(weeklyAmount / 35)) : 0;
-  const currentOrders = Math.max(validStoreOrders.length, historicalOrderEstimate);
+  const currentAmountRm = Math.round(liveAmount * 100) / 100;
+  const currentOrders = validStoreOrders.length;
 
   return SELLER_BADGE_SPECS.map((spec) => {
     const { unlocked, progress_pct } = computeBadgeProgress(
@@ -1198,24 +1099,11 @@ export function getWeekdayKeyFromIso(iso: string): string {
   return WEEKDAY_NAMES[date.getDay()] ?? 'Mon';
 }
 
-const SAMPLE_CAMPUS_BUYERS = [
-  { name: 'Aina Sofea', phone: '60124457788' },
-  { name: 'Wei Jie Lim', phone: '60178891122' },
-  { name: 'Farah Nadia', phone: '60193345566' },
-  { name: 'Kavitha Nair', phone: '60167723344' },
-  { name: 'Daniel Chong', phone: '60115567788' },
-  { name: 'Syafiqah Azman', phone: '60182239900' },
-];
-
 export function computeStoreDailyBreakdown(
   store: Store,
   orders: Order[],
-  products: Product[],
   day: string
 ): DailySalesBreakdown {
-  const dayPoint = (store.weekly_sales ?? []).find((d) => d.day === day);
-  const baselineAmount = dayPoint?.amount_rm ?? 0;
-
   const liveDayOrders = orders.filter(
     (o) =>
       o.store_id === store.id &&
@@ -1233,59 +1121,8 @@ export function computeStoreDailyBreakdown(
     total_price: order.total_price,
     status: order.status,
     created_at: order.created_at,
-    is_live_order: true,
     live_order: order,
   }));
-
-  const liveTotal = liveDayOrders.reduce((sum, o) => sum + o.total_price, 0);
-  const remainingAmount = Math.max(0, Math.round((baselineAmount - liveTotal) * 100) / 100);
-
-  if (remainingAmount > 0) {
-    const storeProducts = products.filter((p) => p.store_id === store.id);
-    const pickupSpots = resolveStorePickupLocations(store);
-    const dayIndex = Math.max(0, ORDERED_WEEKDAYS.indexOf(day as (typeof ORDERED_WEEKDAYS)[number]));
-    const targetSyntheticCount = Math.max(
-      1,
-      Math.min(6, Math.round(remainingAmount / 35))
-    );
-
-    let allocated = 0;
-    for (let i = 0; i < targetSyntheticCount; i++) {
-      const isLast = i === targetSyntheticCount - 1;
-      const portion = isLast
-        ? Math.round((remainingAmount - allocated) * 100) / 100
-        : Math.round((remainingAmount / targetSyntheticCount) * 100) / 100;
-      allocated += portion;
-
-      const buyer = SAMPLE_CAMPUS_BUYERS[(dayIndex + i + store.id) % SAMPLE_CAMPUS_BUYERS.length];
-      const primaryProduct =
-        storeProducts.length > 0
-          ? storeProducts[(i + dayIndex) % storeProducts.length]
-          : null;
-      const unitPrice = primaryProduct?.price ?? 7.5;
-      const unitsCount = Math.max(1, Math.round(portion / unitPrice));
-      const spot = pickupSpots[(i + dayIndex) % pickupSpots.length] ?? 'Campus Pickup Booth';
-      const syntheticHour = 11 + ((i * 2 + dayIndex) % 7);
-      const syntheticMinute = (i * 15 + 10) % 60;
-      const dayNumber = 23 + dayIndex;
-      const isoDate = `2026-11-${String(dayNumber).padStart(2, '0')}T${String(syntheticHour).padStart(2, '0')}:${String(syntheticMinute).padStart(2, '0')}:00.000Z`;
-
-      entries.push({
-        id: store.id * 1000 + dayIndex * 20 + i + 1,
-        buyer_name: buyer.name,
-        buyer_phone: buyer.phone,
-        pickup_spot: spot,
-        items_summary: primaryProduct
-          ? `${unitsCount}x ${primaryProduct.name}`
-          : `${unitsCount}x Campus Pickup Bundle`,
-        units_count: unitsCount,
-        total_price: portion,
-        status: 'Completed',
-        created_at: isoDate,
-        is_live_order: false,
-      });
-    }
-  }
 
   const totalRm = Math.round(entries.reduce((sum, e) => sum + e.total_price, 0) * 100) / 100;
   const ordersCount = entries.length;
@@ -1296,7 +1133,7 @@ export function computeStoreDailyBreakdown(
   for (const entry of entries) {
     spotCounts.set(entry.pickup_spot, (spotCounts.get(entry.pickup_spot) ?? 0) + 1);
   }
-  let topSpot = resolveStorePickupLocations(store)[0] ?? '-';
+  let topSpot = entries.length > 0 ? resolveStorePickupLocations(store)[0] ?? '-' : '-';
   let bestCount = -1;
   for (const [spot, count] of spotCounts.entries()) {
     if (count > bestCount) {
@@ -1325,11 +1162,10 @@ export interface StoreWeeklyChartPoint {
 
 export function getStoreWeeklyChartPoints(
   store: Store,
-  orders: Order[],
-  products: Product[]
+  orders: Order[]
 ): StoreWeeklyChartPoint[] {
   return ORDERED_WEEKDAYS.map((day) => {
-    const breakdown = computeStoreDailyBreakdown(store, orders, products, day);
+    const breakdown = computeStoreDailyBreakdown(store, orders, day);
     return {
       day,
       amount_rm: breakdown.total_rm,
@@ -1579,12 +1415,6 @@ export function buildGoogleMapsSearchUrl(spot: string, campus?: string): string 
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query || 'Malaysia')}`;
 }
 
-export const GOOGLE_PAY_URL = 'https://pay.google.com/';
-
-export function buildGoogleSearchUrl(query: string): string {
-  return `https://www.google.com/search?q=${encodeURIComponent(query.trim() || 'online payment')}`;
-}
-
 export const MALAYSIAN_EWALLETS = [
   {
     id: 'touchngo',
@@ -1612,7 +1442,6 @@ export const MALAYSIAN_EWALLETS = [
     portalUrl: 'https://www.maybank2u.com.my/',
   },
 ] as const;
-
 export const MALAYSIAN_FPX_BANKS = [
   { id: 'maybank2u', label: 'Maybank2u (MBB)', portalUrl: 'https://www.maybank2u.com.my/' },
   { id: 'cimb', label: 'CIMB Clicks', portalUrl: 'https://www.cimbclicks.com.my/' },
@@ -1625,55 +1454,3 @@ export const MALAYSIAN_FPX_BANKS = [
   { id: 'ocbc', label: 'OCBC Malaysia', portalUrl: 'https://internet.ocbc.com.my/' },
   { id: 'uob', label: 'UOB Personal', portalUrl: 'https://pib.uob.com.my/' },
 ] as const;
-
-export function detectCardBrand(rawCardNumber: string): 'Visa' | 'Mastercard' | 'Amex' | 'Card' {
-  const digits = rawCardNumber.replace(/\D/g, '');
-  if (!digits) return 'Card';
-  if (digits.startsWith('4')) return 'Visa';
-  if (/^3[47]/.test(digits)) return 'Amex';
-  const two = Number.parseInt(digits.slice(0, 2), 10);
-  const four = Number.parseInt(digits.slice(0, 4), 10);
-  if ((two >= 51 && two <= 55) || (digits.length >= 4 && four >= 2221 && four <= 2720)) {
-    return 'Mastercard';
-  }
-  return 'Card';
-}
-
-export function validateCardNumberLuhn(rawCardNumber: string): boolean {
-  const digits = rawCardNumber.replace(/\D/g, '');
-  if (digits.length < 13 || digits.length > 19) return false;
-  let sum = 0;
-  let shouldDouble = false;
-  for (let i = digits.length - 1; i >= 0; i--) {
-    let n = Number.parseInt(digits[i], 10);
-    if (shouldDouble) {
-      n *= 2;
-      if (n > 9) n -= 9;
-    }
-    sum += n;
-    shouldDouble = !shouldDouble;
-  }
-  return sum % 10 === 0;
-}
-
-export function validateCardExpiry(expiry: string, now = new Date()): boolean {
-  const match = expiry.trim().match(/^(\d{2})\/(\d{2})$/);
-  if (!match) return false;
-  const month = Number.parseInt(match[1], 10);
-  const year = 2000 + Number.parseInt(match[2], 10);
-  if (month < 1 || month > 12) return false;
-  const curYear = now.getFullYear();
-  const curMonth = now.getMonth() + 1;
-  return year > curYear || (year === curYear && month >= curMonth);
-}
-
-export function formatCardNumberInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-}
-
-export function formatCardExpiryInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}

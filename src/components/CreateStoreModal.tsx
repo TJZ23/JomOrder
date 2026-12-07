@@ -2,7 +2,6 @@ import { AlertCircle, ExternalLink, MapPin, PlusCircle, Sparkles, Store as Store
 import { useEffect, useMemo, useState } from 'react';
 import { getTranslation, translateVendorType } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import { generateDuitNowQrDataUrl } from '../data/svgAssets';
 import type { CustomUniversity, Language, Store, UserProfile, VendorType } from '../types/jomorder';
 import { buildGoogleMapsSearchUrl, buildGroupedUniversityOptions, getCampusDefaultPickupSpots } from '../utils/commerce';
 import { FilterDropdown } from './FilterDropdown';
@@ -57,7 +56,7 @@ export function CreateStoreModal({
   const [storeName, setStoreName] = useState('');
   const [selectedCampusOption, setSelectedCampusOption] = useState<string>(safeInitialCampus);
   const [vendorType, setVendorType] = useState<VendorType>('Student Merchant');
-  const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
+  const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '');
   const [tagline, setTagline] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const [pickupLocationsText, setPickupLocationsText] = useState(() =>
@@ -65,7 +64,7 @@ export function CreateStoreModal({
   );
   const [pickupsEditedManually, setPickupsEditedManually] = useState(false);
   const [basePrepMinutes, setBasePrepMinutes] = useState('8');
-  const [bankDetails, setBankDetails] = useState('Maybank 164289001122');
+  const [bankDetails, setBankDetails] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
   const [telegramHandle, setTelegramHandle] = useState('');
   const [qrUrl, setQrUrl] = useState('');
@@ -138,6 +137,10 @@ export function CreateStoreModal({
       setError(t('createStoreErrSpot'));
       return;
     }
+    if (!qrUrl) {
+      setError(t('createStoreErrQr'));
+      return;
+    }
 
     const parsedPrep = Math.max(2, Number.parseInt(basePrepMinutes, 10) || 8);
 
@@ -151,7 +154,7 @@ export function CreateStoreModal({
       pickup_locations: pickupLocations,
       base_prep_time_minutes: parsedPrep,
       bank_details: bankDetails,
-      duitnow_qr_url: qrUrl || generateDuitNowQrDataUrl(storeName),
+      duitnow_qr_url: qrUrl,
       instagram_handle: instagramHandle.trim() || undefined,
       telegram_handle: telegramHandle.trim() || undefined,
     });

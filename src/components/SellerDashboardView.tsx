@@ -3,7 +3,6 @@ import {
   Award,
   BarChart3,
   BellRing,
-  CheckCheck,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -31,7 +30,6 @@ import {
   Settings,
   Share2,
   ShieldCheck,
-  Sparkles,
   Store as StoreIcon,
   Trash2,
   Undo2,
@@ -108,9 +106,8 @@ interface SellerDashboardViewProps {
   onUpdateStore: (storeId: number, patch: Partial<Store>) => void;
   onUpdateOrderStatus: (orderId: number, status: OrderStatus) => void;
   onCompleteSellerHandover: (orderId: number) => void;
-  onBatchVerifyAllPending: (storeId: number) => void;
   onBatchMarkAllReady: (storeId: number) => void;
-  onOpenReceipt: (order: Order, autoScan?: boolean) => void;
+  onOpenReceipt: (order: Order) => void;
   onTogglePrepItem: (storeId: number, productId: number) => void;
   onAddProduct: (input: {
     store_id: number;
@@ -162,7 +159,6 @@ export function SellerDashboardView({
   onUpdateStore,
   onUpdateOrderStatus,
   onCompleteSellerHandover,
-  onBatchVerifyAllPending,
   onBatchMarkAllReady,
   onOpenReceipt,
   onTogglePrepItem,
@@ -192,7 +188,7 @@ export function SellerDashboardView({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [hoveredChartDay, setHoveredChartDay] = useState<string | null>(null);
   const [dailyModalDay, setDailyModalDay] = useState<string | null>(null);
-  const [pendingBatchAction, setPendingBatchAction] = useState<'verify' | 'ready' | null>(null);
+  const [pendingBatchAction, setPendingBatchAction] = useState<'ready' | null>(null);
 
   // Settings form local state
   const [settingsName, setSettingsName] = useState('');
@@ -300,11 +296,9 @@ export function SellerDashboardView({
   }
 
   const metrics = computeSellerMetrics(activeStore.id, orders, products);
-  const pendingOrders = storeOrders.filter((o) => o.status === 'Pending Verification');
   const preparingOrders = storeOrders.filter((o) => o.status === 'Preparing');
-  const pendingCount = pendingOrders.length;
   const preparingCount = preparingOrders.length;
-  const weeklyPoints = getStoreWeeklyChartPoints(activeStore, storeOrders, storeProducts);
+  const weeklyPoints = getStoreWeeklyChartPoints(activeStore, storeOrders);
   const maxWeeklyPoint = Math.max(100, ...weeklyPoints.map((d) => d.amount_rm));
   const highestPoint = weeklyPoints.reduce(
     (best, cur) => (cur.amount_rm > best.amount_rm ? cur : best),
@@ -388,12 +382,7 @@ export function SellerDashboardView({
     }
   };
 
-  const batchAffectedOrders =
-    pendingBatchAction === 'verify'
-      ? pendingOrders
-      : pendingBatchAction === 'ready'
-        ? preparingOrders
-        : [];
+  const batchAffectedOrders = pendingBatchAction === 'ready' ? preparingOrders : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-16 space-y-6">
@@ -602,7 +591,10 @@ export function SellerDashboardView({
             {weeklyPoints.map((pt, idx) => {
               const isHovered = hoveredChartDay === pt.day;
               const isToday = pt.day === todayWeekdayKey;
-              const barPct = Math.max(15, Math.round((pt.amount_rm / maxWeeklyPoint) * 100));
+              const barPct =
+                pt.amount_rm === 0
+                  ? 0
+                  : Math.max(15, Math.round((pt.amount_rm / maxWeeklyPoint) * 100));
               const tooltipHorizontalClass =
                 idx === 0
                   ? 'left-0'
@@ -739,22 +731,12 @@ export function SellerDashboardView({
         })}
       </div>
 
-      {/* TAB 1: QUEUE ORDERS + BATCH ACTIONS + AI SCANNER */}
+      {/* TAB 1: QUEUE ORDERS */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
           {/* 1-Tap Batch Actions & Search/Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={pendingCount === 0}
-                onClick={() => setPendingBatchAction('verify')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl transition-all"
-              >
-                <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                {t('verifyAllBtn')} ({pendingCount})
-              </button>
-
               <button
                 type="button"
                 disabled={preparingCount === 0}
@@ -907,26 +889,9 @@ export function SellerDashboardView({
                     </div>
 
                     <div className="flex flex-wrap items-center md:justify-end gap-2">
-                      {order.ai_scan_result ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 text-xs font-bold">
-                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                          {order.ai_scan_result.reference_no} ·{' '}
-                          {order.ai_scan_result.confidence_score}% {t('verifiedPctLabel')}
-                        </span>
-                      ) : activeStore.is_pro_member ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenReceipt(order, true)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-slate-900 hover:bg-emerald-700 text-amber-300 rounded-xl transition-colors"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                          {t('aiAutoVerifyBtn')}
-                        </button>
-                      ) : null}
-
                       <button
                         type="button"
-                        onClick={() => onOpenReceipt(order, false)}
+                        onClick={() => onOpenReceipt(order)}
                         className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl"
                       >
                         <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -1610,7 +1575,6 @@ export function SellerDashboardView({
             });
           }
         }}
-        onNotify={onNotify}
       />
 
       {/* Daily Sales Drill-Down Modal */}
@@ -1618,12 +1582,11 @@ export function SellerDashboardView({
         isOpen={dailyModalDay !== null}
         store={activeStore}
         orders={storeOrders}
-        products={storeProducts}
         selectedDay={dailyModalDay ?? 'Mon'}
         language={language}
         onSelectDay={(day) => setDailyModalDay(day)}
         onClose={() => setDailyModalDay(null)}
-        onInspectOrder={(order) => onOpenReceipt(order, false)}
+        onInspectOrder={onOpenReceipt}
       />
 
       {/* Double-Confirm Modal for Bulk Batch Actions */}
@@ -1632,11 +1595,7 @@ export function SellerDashboardView({
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={
-            pendingBatchAction === 'verify'
-              ? t('batchVerifyConfirmTitle')
-              : t('batchReadyConfirmTitle')
-          }
+          aria-label={t('batchReadyConfirmTitle')}
           onClick={() => setPendingBatchAction(null)}
         >
           <div
@@ -1645,19 +1604,11 @@ export function SellerDashboardView({
           >
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    pendingBatchAction === 'verify'
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                  }`}
-                >
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
                   <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                  {pendingBatchAction === 'verify'
-                    ? t('batchVerifyConfirmTitle')
-                    : t('batchReadyConfirmTitle')}
+                  {t('batchReadyConfirmTitle')}
                 </h2>
               </div>
               <button
@@ -1672,9 +1623,7 @@ export function SellerDashboardView({
 
             <div className="p-6 space-y-4">
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {pendingBatchAction === 'verify'
-                  ? `${t('batchVerifyConfirmDescPrefix')} ${batchAffectedOrders.length} ${t('batchVerifyConfirmDescSuffix')}`
-                  : `${t('batchReadyConfirmDescPrefix')} ${batchAffectedOrders.length} ${t('batchReadyConfirmDescSuffix')}`}
+                {`${t('batchReadyConfirmDescPrefix')} ${batchAffectedOrders.length} ${t('batchReadyConfirmDescSuffix')}`}
               </p>
 
               {batchAffectedOrders.length > 0 && (
@@ -1709,27 +1658,13 @@ export function SellerDashboardView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (pendingBatchAction === 'verify') {
-                      onBatchVerifyAllPending(activeStore.id);
-                    } else {
-                      onBatchMarkAllReady(activeStore.id);
-                    }
+                    onBatchMarkAllReady(activeStore.id);
                     setPendingBatchAction(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold rounded-xl transition-all active:scale-95 ${
-                    pendingBatchAction === 'verify'
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                  }`}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold rounded-xl transition-all active:scale-95 bg-amber-400 hover:bg-amber-300 text-slate-950"
                 >
-                  {pendingBatchAction === 'verify' ? (
-                    <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  {pendingBatchAction === 'verify'
-                    ? t('batchVerifyConfirmBtn')
-                    : t('batchReadyConfirmBtn')}
+                  <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('batchReadyConfirmBtn')}
                 </button>
               </div>
             </div>

@@ -444,12 +444,6 @@ export function MyOrdersView({
                         <div className="text-slate-600 dark:text-slate-300">
                           {t('buyerPrefix')} {order.buyer_name} (+{order.buyer_phone})
                         </div>
-                        {order.ai_scan_result && (
-                          <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                            {t('aiVerifiedRefPrefix')} {order.ai_scan_result.reference_no} (
-                            {order.ai_scan_result.confidence_score}%)
-                          </div>
-                        )}
                       </div>
                     </div>
 

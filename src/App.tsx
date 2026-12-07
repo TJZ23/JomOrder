@@ -63,9 +63,6 @@ export default function App() {
     updateOrderStatus,
     confirmBuyerReceipt,
     completeSellerHandover,
-    attachAiReport,
-    autoVerifyAndConfirmOrder,
-    batchVerifyAllPending,
     batchMarkAllReady,
     togglePrepItem,
     submitReview,
@@ -75,8 +72,6 @@ export default function App() {
     updateStore,
     updateUserBadgePrefs,
     updateStoreBadgePrefs,
-    upgradeStoreToPro,
-    upgradeUserToPro,
     notifications,
     markNotificationsRead,
     deleteNotifications,
@@ -106,7 +101,6 @@ export default function App() {
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
   const [reviewPrefillPhoto, setReviewPrefillPhoto] = useState(false);
   const [receiptModalOrderId, setReceiptModalOrderId] = useState<number | null>(null);
-  const [receiptAutoScan, setReceiptAutoScan] = useState(false);
 
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
 
@@ -128,8 +122,7 @@ export default function App() {
     setBadgeModalOpen(true);
   };
 
-  const handleOpenReceipt = (order: Order, autoScan = false) => {
-    setReceiptAutoScan(autoScan);
+  const handleOpenReceipt = (order: Order) => {
     setReceiptModalOrderId(order.id);
   };
 
@@ -213,7 +206,7 @@ export default function App() {
             currentUser={currentUser}
             language={language}
             onExploreMarketplace={() => navigateTo('marketplace')}
-            onOpenReceipt={(order) => handleOpenReceipt(order, false)}
+            onOpenReceipt={handleOpenReceipt}
             onOpenReview={(order, prefillPhoto = false) => {
               setReviewPrefillPhoto(prefillPhoto);
               setReviewOrder(order);
@@ -248,7 +241,6 @@ export default function App() {
             onUpdateStore={updateStore}
             onUpdateOrderStatus={(id, status) => updateOrderStatus(id, status)}
             onCompleteSellerHandover={completeSellerHandover}
-            onBatchVerifyAllPending={batchVerifyAllPending}
             onBatchMarkAllReady={batchMarkAllReady}
             onOpenReceipt={handleOpenReceipt}
             onTogglePrepItem={togglePrepItem}
@@ -417,12 +409,8 @@ export default function App() {
         activeStore={activeSellerStore ?? (activePage === 'storefront' ? selectedStore : null)}
         language={language}
         onClose={() => setProModalOpen(false)}
-        onUpgradePlan={upgradeStoreToPro}
-        onUpgradeUserPlan={upgradeUserToPro}
         onOpenCreateStore={handleOpenCreateStore}
-        onNotify={addToast}
         currentUserId={currentUser?.id ?? null}
-        currentUserHasPro={Boolean(currentUser?.pro_plan)}
         currentUserProPlan={currentUser?.pro_plan ?? null}
       />
 
@@ -457,15 +445,10 @@ export default function App() {
 
       <ReceiptLightboxModal
         order={receiptModalOrder}
-        autoScanOnOpen={receiptAutoScan}
         language={language}
         onClose={() => {
           setReceiptModalOrderId(null);
-          setReceiptAutoScan(false);
         }}
-        onSaveAiScan={attachAiReport}
-        onAutoApproveOrder={autoVerifyAndConfirmOrder}
-        onRejectOrder={(orderId) => updateOrderStatus(orderId, 'Rejected')}
       />
 
       <SettingsModal

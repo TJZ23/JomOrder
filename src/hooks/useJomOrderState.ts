@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getTranslation, translateOrderStatus } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
-import { generateDuitNowQrDataUrl } from '../data/svgAssets';
 import type {
   ActivePage,
   AdSlotBooking,
-  AIReceiptScanResult,
   CartMap,
   CartNotesMap,
   CompletedBy,
@@ -33,7 +31,6 @@ import {
   createDefaultWeeklySchedule,
   formatRM,
   formatWeeklyScheduleSummary,
-  generateAiReceiptReport,
   getCampusDefaultPickupSpots,
   getPreviousOrderStatus,
   isMalaysianStudentEmail,
@@ -126,6 +123,48 @@ export function useJomOrderState() {
       // Ignore storage access errors
     }
   }, []);
+
+  useEffect(() => {
+    const hasDemoStoreData = stores.some(
+      (store) =>
+        Object.hasOwn(store, 'weekly_sales') ||
+        ((store.duitnow_qr_url ?? '').includes('MALAYSIA%20NATIONAL%20QR') &&
+          (store.duitnow_qr_url ?? '').includes('MY-JOM-')) ||
+        (store.bank_details ?? '').startsWith('Maybank 164289001122') ||
+        store.seller_phone === '60123456789'
+    );
+    if (hasDemoStoreData) {
+      setStores((currentStores) =>
+        currentStores.map((store) => {
+          const cleanStore = { ...store };
+          Reflect.deleteProperty(cleanStore, 'weekly_sales');
+          if (
+            (cleanStore.duitnow_qr_url ?? '').includes('MALAYSIA%20NATIONAL%20QR') &&
+            (cleanStore.duitnow_qr_url ?? '').includes('MY-JOM-')
+          ) {
+            cleanStore.duitnow_qr_url = '';
+          }
+          if ((cleanStore.bank_details ?? '').startsWith('Maybank 164289001122')) {
+            cleanStore.bank_details = '';
+          }
+          if (cleanStore.seller_phone === '60123456789') {
+            cleanStore.seller_phone = '';
+          }
+          return cleanStore;
+        })
+      );
+    }
+
+    if (orders.some((order) => Object.hasOwn(order, 'ai_scan_result'))) {
+      setOrders((currentOrders) =>
+        currentOrders.map((order) => {
+          const cleanOrder = { ...order };
+          Reflect.deleteProperty(cleanOrder, 'ai_scan_result');
+          return cleanOrder;
+        })
+      );
+    }
+  }, [stores, orders, setStores, setOrders]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -416,7 +455,6 @@ export function useJomOrderState() {
       items: OrderItem[];
       paymentProofUrl: string;
       paymentMethod?: PaymentMethod;
-      paymentRef?: string;
       paymentSummary?: string;
     }): Order => {
       const buyerId = currentUser ? currentUser.id : 'guest';
@@ -550,65 +588,6 @@ export function useJomOrderState() {
       updateOrderStatus(orderId, 'Completed', 'seller');
     },
     [updateOrderStatus]
-  );
-
-  const attachAiReport = useCallback(
-    (orderId: number, report: AIReceiptScanResult) => {
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, ai_scan_result: report } : o))
-      );
-      addToast(
-        `${getTranslation(language, 'toastAiScanMatchedPrefix')} ${report.reference_no} (${report.confidence_score}% ${getTranslation(language, 'verifiedPctLabel')}).`,
-        'info'
-      );
-    },
-    [language, setOrders, addToast]
-  );
-
-  const autoVerifyAndConfirmOrder = useCallback(
-    (orderId: number, report: AIReceiptScanResult) => {
-      const result = updateOrderStatusTransition({
-        orderId,
-        nextStatus: 'Preparing',
-        orders,
-        products,
-      });
-      setOrders(
-        result.orders.map((o) => (o.id === orderId ? { ...o, ai_scan_result: report } : o))
-      );
-      setProducts(result.products);
-      addToast(
-        `${getTranslation(language, 'toastAiAutoVerifiedPrefix')} ${getTranslation(language, 'orderLabel')} #${orderId}!`,
-        'success'
-      );
-    },
-    [orders, products, language, setOrders, setProducts, addToast]
-  );
-
-  const batchVerifyAllPending = useCallback(
-    (storeId: number) => {
-      const pendingCount = orders.filter(
-        (o) => o.store_id === storeId && o.status === 'Pending Verification'
-      ).length;
-      if (pendingCount === 0) return;
-
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.store_id === storeId && o.status === 'Pending Verification'
-            ? {
-                ...o,
-                status: 'Preparing',
-                ai_scan_result: o.ai_scan_result ?? generateAiReceiptReport(o),
-              }
-            : o
-        )
-      );
-      addToast(
-        `${getTranslation(language, 'toastBatchVerifiedPrefix')} ${pendingCount} ${getTranslation(language, 'toastBatchVerifiedSuffix')}`,
-        'success'
-      );
-    },
-    [orders, language, setOrders, addToast]
   );
 
   const batchMarkAllReady = useCallback(
@@ -755,24 +734,13 @@ export function useJomOrderState() {
         announcement: input.announcement.trim(),
         pickup_locations: resolvedPickups,
         base_prep_time_minutes: Math.max(2, input.base_prep_time_minutes || 6),
-        duitnow_qr_url:
-          input.duitnow_qr_url || generateDuitNowQrDataUrl(input.store_name, `MY-JOM-${nextId}00`),
-        bank_details:
-          input.bank_details.trim() || `Maybank 164289001122 - ${currentUser.full_name}`,
+        duitnow_qr_url: input.duitnow_qr_url,
+        bank_details: input.bank_details.trim(),
         is_open: true,
         store_status: 'open',
         operating_hours: formatWeeklyScheduleSummary(defaultSchedule, 'en'),
         weekly_schedule: defaultSchedule,
         is_pro_member: false,
-        weekly_sales: [
-          { day: 'Mon', amount_rm: 45 },
-          { day: 'Tue', amount_rm: 75 },
-          { day: 'Wed', amount_rm: 110 },
-          { day: 'Thu', amount_rm: 95 },
-          { day: 'Fri', amount_rm: 150 },
-          { day: 'Sat', amount_rm: 60 },
-          { day: 'Sun', amount_rm: 40 },
-        ],
         social_links: {
           instagram: input.instagram_handle?.trim() || undefined,
           telegram: input.telegram_handle?.trim() || undefined,
@@ -864,50 +832,6 @@ export function useJomOrderState() {
       addToast(getTranslation(language, 'toastBadgeUpdated'), 'success');
     },
     [language, setStores, addToast]
-  );
-
-  const upgradeStoreToPro = useCallback(
-    (storeId: number, planName: string, planId: ProPlan) => {
-      setStores((prev) =>
-        prev.map((s) => (s.id === storeId ? { ...s, is_pro_member: true, pro_plan: planId } : s))
-      );
-      const store = stores.find((s) => s.id === storeId);
-      const ownerId = store?.owner_id ?? null;
-      setUsers((prev) => {
-        if (!store) return prev;
-        return prev.map((u) =>
-          u.id === store.owner_id ? { ...u, pro_plan: planId } : u
-        );
-      });
-      const upgradeToast = `${getTranslation(language, 'toastProActivatedPrefix')} ${planName}! ${getTranslation(language, 'toastProActivatedSuffix')}`;
-      addToast(upgradeToast, 'success');
-      notify(
-        getTranslation(language, 'notifProTitle'),
-        planName,
-        'pro',
-        ownerId,
-        [planName, getTranslation(language, 'proModalDefaultSub')].join('\n')
-      );
-    },
-    [language, setStores, setUsers, stores, addToast, notify]
-  );
-
-  const upgradeUserToPro = useCallback(
-    (userId: string, planName: string, planId: ProPlan) => {
-      setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, pro_plan: planId } : u))
-      );
-      const upgradeToast = `${getTranslation(language, 'toastProActivatedPrefix')} ${planName}! ${getTranslation(language, 'toastProActivatedSuffix')}`;
-      addToast(upgradeToast, 'success');
-      notify(
-        getTranslation(language, 'notifProTitle'),
-        planName,
-        'pro',
-        userId,
-        [planName, getTranslation(language, 'proModalDefaultSub')].join('\n')
-      );
-    },
-    [language, setUsers, addToast, notify]
   );
 
   const bookProAdSlot = useCallback(
@@ -1131,9 +1055,6 @@ export function useJomOrderState() {
     updateOrderStatus,
     confirmBuyerReceipt,
     completeSellerHandover,
-    attachAiReport,
-    autoVerifyAndConfirmOrder,
-    batchVerifyAllPending,
     batchMarkAllReady,
     togglePrepItem,
     submitReview,
@@ -1143,8 +1064,6 @@ export function useJomOrderState() {
     updateStore,
     updateUserBadgePrefs,
     updateStoreBadgePrefs,
-    upgradeStoreToPro,
-    upgradeUserToPro,
     notifications,
     notify,
     markNotificationsRead,

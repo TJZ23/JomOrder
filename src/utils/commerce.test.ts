@@ -8,14 +8,11 @@ import {
 } from '../data/i18n';
 import {
   DAYS_SUN_TO_SAT,
-  GOOGLE_PAY_URL,
   MALAYSIAN_EWALLETS,
   MALAYSIAN_FPX_BANKS,
   addMinutesToTime24,
   adjustProductStock,
-  aggregateWeeklySales,
   buildGoogleMapsSearchUrl,
-  buildGoogleSearchUrl,
   buildTelegramChannelText,
   buildWhatsAppBroadcastText,
   buildWhatsAppUrl,
@@ -26,7 +23,6 @@ import {
   computeSellerMetrics,
   computeStoreDailyBreakdown,
   createDefaultWeeklySchedule,
-  detectCardBrand,
   evaluateBuyerBadges,
   evaluateSellerBadges,
   extractBankAccountNumber,
@@ -35,7 +31,6 @@ import {
   formatBreakReturnLabel,
   formatRM,
   formatWeeklyScheduleSummary,
-  generateAiReceiptReport,
   generateOrdersCsv,
   getAllCampuses,
   getCampusShortName,
@@ -49,10 +44,7 @@ import {
   resolveStoreDisplayedBadge,
   resolveUserDisplayedBadge,
   slugifyStoreName,
-  suggestProductDetails,
   updateOrderStatusTransition,
-  validateCardExpiry,
-  validateCardNumberLuhn,
 } from './commerce';
 import {
   deriveUniversityShortName,
@@ -79,15 +71,6 @@ const sampleStore: Store = {
   bank_details: 'Maybank 164289001122 - Chloe Tan',
   is_open: true,
   is_pro_member: true,
-  weekly_sales: [
-    { day: 'Mon', amount_rm: 140 },
-    { day: 'Tue', amount_rm: 210 },
-    { day: 'Wed', amount_rm: 340 },
-    { day: 'Thu', amount_rm: 290 },
-    { day: 'Fri', amount_rm: 420 },
-    { day: 'Sat', amount_rm: 180 },
-    { day: 'Sun', amount_rm: 95 },
-  ],
   social_links: { instagram: '@chloebakes.um' },
 };
 
@@ -215,7 +198,7 @@ test('computeDynamicQueueEta adds remaining active queue prep time and new order
   assert.match(eta.estimatedPickupString, /\(in 21 mins\)$/);
 });
 
-test('placeOrderTransition sets queue_number, ETA, completed_by: null, and deducts stock', () => {
+test('placeOrderTransition creates a pending order with receipt proof and deducts stock', () => {
   const result = placeOrderTransition({
     store: sampleStore,
     buyerId: 'guest',
@@ -242,6 +225,8 @@ test('placeOrderTransition sets queue_number, ETA, completed_by: null, and deduc
   assert.equal(result.newOrder.completed_by, null);
   assert.equal(result.newOrder.pickup_spot, '7th College Block B Foyer');
   assert.equal(result.newOrder.total_price, 15.0);
+  assert.equal(result.newOrder.status, 'Pending Verification');
+  assert.equal(Object.hasOwn(result.newOrder, 'payment_ref'), false);
   assert.equal(result.products.find((p) => p.id === 101)!.stock, 8);
 });
 
@@ -303,11 +288,7 @@ test('filterStores filters across campus, vendor_type, and search query', () => 
   assert.equal(filterStores(stores, sampleProducts, 'matcha', 'Universiti Malaya (UM)', 'Student Merchant').length, 1);
 });
 
-test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV work cleanly', () => {
-  const weekly = aggregateWeeklySales([sampleStore], 'Universiti Malaya (UM)');
-  assert.equal(weekly.length, 7);
-  assert.equal(weekly.find((d) => d.day === 'Fri')?.amount_rm, 420);
-
+test('prep sheet, broadcast channels, and CSV work cleanly', () => {
   const orders: Order[] = [
     {
       id: 101,
@@ -336,11 +317,6 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   const tg = buildTelegramChannelText(sampleStore, sampleProducts);
   assert.ok(tg.includes('[Universiti Malaya (UM)]'));
 
-  const ai = generateAiReceiptReport(orders[0]);
-  assert.equal(ai.detected_amount, 15.0);
-  assert.equal(ai.payment_channel, 'DuitNow QR');
-  assert.match(ai.reference_no, /^DN-\d{6}$/);
-
   const csv = generateOrdersCsv(orders);
   assert.ok(csv.includes('Order ID'));
   assert.ok(csv.includes('Queue #'));
@@ -354,7 +330,6 @@ test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV w
   assert.equal(computeSellerMetrics(1, orders, sampleProducts).totalRevenue, 15.0);
   assert.equal(extractBankAccountNumber(sampleStore.bank_details), '164289001122');
   assert.equal(buildWhatsAppUrl('0123456789', 'Hi'), 'https://wa.me/60123456789?text=Hi');
-  assert.equal(suggestProductDetails('Karipap Pusing').price, '6.00');
   assert.equal(adjustProductStock(sampleProducts, 102, -5, 'delta')[1].is_available, false);
 });
 
@@ -395,10 +370,6 @@ test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors,
     owner_id: 'user-salmah',
     store_name: 'Mak Cik Salmah',
     campus: 'Universiti Teknologi MARA (UiTM)',
-    weekly_sales: [
-      { day: 'Mon', amount_rm: 300 },
-      { day: 'Fri', amount_rm: 1800 },
-    ],
   };
 
   const orders: Order[] = [
@@ -419,6 +390,23 @@ test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors,
       completed_by: null,
       created_at: '2026-12-01T08:00:00Z',
     },
+    {
+      id: 102,
+      store_id: 2,
+      store_name: 'Mak Cik Salmah',
+      buyer_id: 'user-ali',
+      buyer_name: 'Ali Ahmad',
+      buyer_phone: '60112233445',
+      pickup_spot: 'UiTM Main Gate Pop-Up Booth',
+      queue_number: 1,
+      estimated_pickup_time: 'In 6 mins',
+      items: [{ product_id: 101, name: 'Matcha', qty: 2, price: 10 }],
+      total_price: 20,
+      payment_proof_url: 'proof',
+      status: 'Completed',
+      completed_by: 'seller',
+      created_at: '2026-12-01T08:00:00Z',
+    },
   ];
 
   const leaderboard = computeCampusLeaderboard(
@@ -428,7 +416,7 @@ test('computeCampusLeaderboard ranks universities by weekly GMV, active vendors,
   );
 
   assert.equal(leaderboard[0].short_name, 'UiTM');
-  assert.equal(leaderboard[0].weekly_gmv_rm, 2100);
+  assert.equal(leaderboard[0].weekly_gmv_rm, 20);
   assert.equal(leaderboard[1].short_name, 'UM');
   assert.equal(leaderboard[1].active_queue_orders, 1);
   assert.equal(leaderboard[2].short_name, 'USM');
@@ -462,15 +450,15 @@ test('achievement title badges unlock based on order/RM milestones and respect s
   assert.equal(buyerBadges.find((b) => b.id === 'campus_vip')?.unlocked, false);
 
   const sellerBadges = evaluateSellerBadges(sampleStore, buyerOrders);
-  // sampleStore weekly_sales sum = 1675 -> unlocks rising_booth, crowd_favorite, top_campus_earner
-  assert.equal(sellerBadges.find((b) => b.id === 'top_campus_earner')?.unlocked, true);
+  assert.equal(sellerBadges.find((b) => b.id === 'rising_booth')?.unlocked, true);
+  assert.equal(sellerBadges.find((b) => b.id === 'top_campus_earner')?.unlocked, false);
   assert.equal(sellerBadges.find((b) => b.id === 'cottage_champion')?.unlocked, false);
 
   // Storefront badge toggle & equipped badge selection
-  assert.equal(resolveStoreDisplayedBadge(sampleStore, buyerOrders)?.id, 'top_campus_earner');
+  assert.equal(resolveStoreDisplayedBadge(sampleStore, buyerOrders)?.id, 'rising_booth');
   assert.equal(
-    resolveStoreDisplayedBadge({ ...sampleStore, equipped_badge_id: 'crowd_favorite' }, buyerOrders)?.id,
-    'crowd_favorite'
+    resolveStoreDisplayedBadge({ ...sampleStore, equipped_badge_id: 'rising_booth' }, buyerOrders)?.id,
+    'rising_booth'
   );
   assert.equal(resolveStoreDisplayedBadge({ ...sampleStore, show_badge: false }, buyerOrders), null);
 
@@ -515,17 +503,25 @@ test('computeStoreDailyBreakdown and getStoreWeeklyChartPoints reconcile live or
     created_at: '2026-12-01T08:10:00.000Z',
   };
 
-  const tueBreakdown = computeStoreDailyBreakdown(sampleStore, [liveTueOrder], sampleProducts, 'Tue');
+  const tueBreakdown = computeStoreDailyBreakdown(sampleStore, [liveTueOrder], 'Tue');
   assert.equal(tueBreakdown.day, 'Tue');
-  assert.equal(tueBreakdown.total_rm, 210);
-  assert.ok(tueBreakdown.orders.some((o) => o.is_live_order && o.id === 101));
-  assert.ok(tueBreakdown.orders_count >= 2);
-  assert.ok(tueBreakdown.units_sold >= 2);
+  assert.equal(tueBreakdown.total_rm, 15);
+  assert.deepEqual(tueBreakdown.orders.map((o) => o.id), [101]);
+  assert.equal(tueBreakdown.orders_count, 1);
+  assert.equal(tueBreakdown.units_sold, 2);
 
-  const chartPoints = getStoreWeeklyChartPoints(sampleStore, [liveTueOrder], sampleProducts);
+  const chartPoints = getStoreWeeklyChartPoints(sampleStore, [liveTueOrder]);
   assert.equal(chartPoints.length, 7);
-  assert.equal(chartPoints.find((p) => p.day === 'Fri')?.amount_rm, 420);
-  assert.ok((chartPoints.find((p) => p.day === 'Fri')?.orders_count ?? 0) > 0);
+  assert.equal(chartPoints.find((p) => p.day === 'Tue')?.amount_rm, 15);
+  assert.equal(chartPoints.find((p) => p.day === 'Fri')?.amount_rm, 0);
+  assert.equal(chartPoints.find((p) => p.day === 'Fri')?.orders_count, 0);
+
+  const emptyBreakdown = computeStoreDailyBreakdown(sampleStore, [], 'Fri');
+  assert.equal(emptyBreakdown.total_rm, 0);
+  assert.equal(emptyBreakdown.orders_count, 0);
+  assert.equal(emptyBreakdown.top_pickup_spot, '-');
+  assert.deepEqual(emptyBreakdown.orders, []);
+  assert.ok(getStoreWeeklyChartPoints(sampleStore, []).every((point) => point.amount_rm === 0));
 });
 
 test('getAllCampuses and getCampusShortName support newly added custom schools across leaderboard', () => {
@@ -534,7 +530,6 @@ test('getAllCampuses and getCampusShortName support newly added custom schools a
     id: 99,
     store_name: 'TAR UMT Soy Pudding',
     campus: 'TAR UMT',
-    weekly_sales: [{ day: 'Mon', amount_rm: 250 }],
   };
 
   const campuses = getAllCampuses([sampleStore, tarumtStore], ['Universiti Malaya (UM)']);
@@ -545,7 +540,7 @@ test('getAllCampuses and getCampusShortName support newly added custom schools a
   const tarEntry = leaderboard.find((entry) => entry.campus === 'TAR UMT');
   assert.ok(tarEntry);
   assert.equal(tarEntry.short_name, 'TAR UMT');
-  assert.equal(tarEntry.weekly_gmv_rm, 250);
+  assert.equal(tarEntry.weekly_gmv_rm, 0);
   assert.equal(tarEntry.active_vendors, 1);
 });
 
@@ -739,26 +734,13 @@ test('weekly operating schedule (Sun-Sat) and break return time helpers format c
   assert.equal(formatBreakReturnLabel({}, 'en'), '');
 });
 
-test('Google Maps pickup spot links and card Luhn/expiry validators work reliably', () => {
+test('Google Maps pickup spot links and official payment portals are valid', () => {
   const mapUrl = buildGoogleMapsSearchUrl('7th College Block B Foyer', 'Universiti Malaya (UM)');
   assert.equal(
     mapUrl,
     'https://www.google.com/maps/search/?api=1&query=7th%20College%20Block%20B%20Foyer%2C%20Universiti%20Malaya%20(UM)'
   );
 
-  assert.equal(detectCardBrand('4532 0151 1283 0366'), 'Visa');
-  assert.equal(detectCardBrand('5425 2334 3010 9903'), 'Mastercard');
-  assert.equal(validateCardNumberLuhn('4532 0151 1283 0366'), true);
-  assert.equal(validateCardNumberLuhn('4532 0151 1283 0367'), false);
-  assert.equal(validateCardExpiry('12/28', new Date('2026-12-07T10:00:00')), true);
-  assert.equal(validateCardExpiry('11/26', new Date('2026-12-07T10:00:00')), false);
-  assert.equal(validateCardExpiry('13/28', new Date('2026-12-07T10:00:00')), false);
-
-  assert.equal(GOOGLE_PAY_URL, 'https://pay.google.com/');
-  assert.equal(
-    buildGoogleSearchUrl('Maybank2u online banking'),
-    'https://www.google.com/search?q=Maybank2u%20online%20banking'
-  );
   assert.ok(MALAYSIAN_EWALLETS.every((w) => w.portalUrl.startsWith('https://')));
   assert.ok(MALAYSIAN_FPX_BANKS.every((b) => b.portalUrl.startsWith('https://')));
 });

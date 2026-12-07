@@ -3,7 +3,7 @@ export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
 export type ProPlan = 'pro_monthly' | 'pro_annual';
 export type StoreStatus = 'open' | 'paused' | 'closed';
-export type PaymentMethod = 'ewallet' | 'card' | 'bank';
+export type PaymentMethod = 'ewallet' | 'bank';
 
 export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
 
@@ -94,8 +94,7 @@ export interface DailyBreakdownOrderEntry {
   total_price: number;
   status: OrderStatus;
   created_at: string;
-  is_live_order: boolean;
-  live_order?: Order;
+  live_order: Order;
 }
 
 export interface DailySalesBreakdown {
@@ -124,11 +123,6 @@ export interface UserProfile {
   created_at: string;
 }
 
-export interface DailySalePoint {
-  day: string;
-  amount_rm: number;
-}
-
 export interface Store {
   id: number;
   owner_id: string;
@@ -154,7 +148,6 @@ export interface Store {
   pro_plan?: ProPlan | null;
   equipped_badge_id?: string | null;
   show_badge?: boolean;
-  weekly_sales?: DailySalePoint[];
   social_links: {
     instagram?: string;
     telegram?: string;
@@ -184,14 +177,6 @@ export interface OrderItem {
   custom_note?: string;
 }
 
-export interface AIReceiptScanResult {
-  detected_amount: number;
-  is_amount_match: boolean;
-  reference_no: string;
-  payment_channel: string;
-  confidence_score: number;
-}
-
 export interface Order {
   id: number;
   store_id: number;
@@ -206,13 +191,11 @@ export interface Order {
   total_price: number;
   payment_proof_url: string;
   payment_method?: PaymentMethod;
-  payment_ref?: string;
   payment_summary?: string;
   status: OrderStatus;
   previous_status?: OrderStatus;
   initial_estimated_pickup_time?: string;
   completed_by: CompletedBy;
-  ai_scan_result?: AIReceiptScanResult;
   has_review?: boolean;
   created_at: string;
 }

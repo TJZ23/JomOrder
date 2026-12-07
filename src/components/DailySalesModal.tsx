@@ -1,14 +1,13 @@
 import { BarChart3, Clock, MapPin, Package, Receipt, ShoppingBag, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { getTranslation, translateOrderStatus, translateWeekday } from '../data/i18n';
-import type { Language, Order, Product, Store } from '../types/jomorder';
+import type { Language, Order, Store } from '../types/jomorder';
 import { computeStoreDailyBreakdown, formatOrderTimestamp, formatRM } from '../utils/commerce';
 
 interface DailySalesModalProps {
   isOpen: boolean;
   store: Store | null;
   orders: Order[];
-  products: Product[];
   selectedDay: string;
   language: Language;
   onSelectDay: (day: string) => void;
@@ -22,7 +21,6 @@ export function DailySalesModal({
   isOpen,
   store,
   orders,
-  products,
   selectedDay,
   language,
   onSelectDay,
@@ -42,7 +40,7 @@ export function DailySalesModal({
 
   if (!isOpen || !store) return null;
 
-  const breakdown = computeStoreDailyBreakdown(store, orders, products, selectedDay);
+  const breakdown = computeStoreDailyBreakdown(store, orders, selectedDay);
 
   return (
     <div
@@ -175,15 +173,6 @@ export function DailySalesModal({
                       <span className="text-sm font-bold text-slate-900 dark:text-white">
                         {entry.buyer_name}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                          entry.is_live_order
-                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
-                            : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {entry.is_live_order ? t('dailyLiveTag') : t('dailySettledTag')}
-                      </span>
                       <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 text-[10px] font-bold">
                         {translateOrderStatus(language, entry.status)}
                       </span>
@@ -210,19 +199,17 @@ export function DailySalesModal({
                     <div className="font-mono text-base font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {formatRM(entry.total_price)}
                     </div>
-                    {entry.live_order && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onInspectOrder(entry.live_order!);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-600"
-                      >
-                        <Receipt className="w-3 h-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                        {t('inspectReceiptBtn')}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onInspectOrder(entry.live_order);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-600"
+                    >
+                      <Receipt className="w-3 h-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      {t('inspectReceiptBtn')}
+                    </button>
                   </div>
                 </div>
               ))}
