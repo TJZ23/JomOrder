@@ -287,7 +287,10 @@ export function useJomOrderState() {
   }, []);
 
   const signIn = useCallback(
-    (email: string, password: string): { ok: boolean; error?: string; user?: UserProfile } => {
+    (
+      email: string,
+      password: string
+    ): { ok: boolean; error?: string; user?: UserProfile } => {
       const normalized = email.trim().toLowerCase();
       const found = users.find((u) => u.email.toLowerCase() === normalized);
       if (!found || found.password !== password) {
@@ -326,7 +329,7 @@ export function useJomOrderState() {
         phone: normalizeMalaysianPhone(input.phone),
         role: input.role,
         campus: input.campus || MALAYSIAN_UNIVERSITIES[0],
-        is_verified: false,
+        is_verified: true,
         is_student: isEdu,
         created_at: new Date().toISOString(),
       };

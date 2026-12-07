@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, GraduationCap, KeyRound, PlusCircle, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, GraduationCap, PlusCircle, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
@@ -46,7 +46,7 @@ export function AuthModal({
     () => buildGroupedUniversityOptions(campusList, customUniversities, language),
     [campusList, customUniversities, language]
   );
-  const [mode, setMode] = useState<'signin' | 'signup' | 'otp'>(initialMode);
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [error, setError] = useState('');
 
   const [loginEmail, setLoginEmail] = useState('');
@@ -58,10 +58,6 @@ export function AuthModal({
   const [role, setRole] = useState<UserRole>('buyer');
   const [campus, setCampus] = useState<string>(campusList[0] || MALAYSIAN_UNIVERSITIES[0]);
   const [signUpPassword, setSignUpPassword] = useState('');
-
-  const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
-  const [generatedOtp, setGeneratedOtp] = useState('4829');
-  const [otpCode, setOtpCode] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -94,8 +90,16 @@ export function AuthModal({
   const handleSignUpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!fullName.trim() || !signUpEmail.trim() || !phone.trim() || signUpPassword.length < 6) {
+    if (!fullName.trim() || !signUpEmail.trim() || !phone.trim()) {
       setError(t('authErrMissingSignup'));
+      return;
+    }
+    if (signUpPassword.length < 6) {
+      setError(t('authErrPasswordTooShort'));
+      return;
+    }
+    if (!/[^\p{L}\p{N}\s]/u.test(signUpPassword)) {
+      setError(t('authErrPasswordSymbol'));
       return;
     }
     const resolvedCampus = campus.trim();
@@ -103,6 +107,7 @@ export function AuthModal({
       setError(t('createStoreErrCampus'));
       return;
     }
+
     const result = onRegisterPending({
       full_name: fullName,
       email: signUpEmail,
@@ -115,22 +120,8 @@ export function AuthModal({
       setError(result.error ?? t('registrationFailed'));
       return;
     }
-    setPendingUser(result.user);
-    setGeneratedOtp(String(Math.floor(1000 + Math.random() * 9000)));
-    setOtpCode('');
-    setMode('otp');
-  };
-
-  const handleOtpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (otpCode.trim() !== generatedOtp) {
-      setError(t('authErrInvalidOtp'));
-      return;
-    }
-    if (!pendingUser) return;
-    onVerifyOtp(pendingUser.id);
-    const wasSeller = pendingUser.role === 'seller';
+    onVerifyOtp(result.user.id);
+    const wasSeller = result.user.role === 'seller';
     onClose();
     if (wasSeller) {
       onSellerVerified();
@@ -152,16 +143,10 @@ export function AuthModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {mode === 'signin'
-                ? t('authSignInTitle')
-                : mode === 'signup'
-                  ? t('authSignUpTitle')
-                  : t('authOtpTitle')}
+              {mode === 'signin' ? t('authSignInTitle') : t('authSignUpTitle')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {mode === 'otp'
-                ? `${t('authOtpSubPrefix')} ${pendingUser?.email ?? t('yourAccountFallback')}`
-                : t('authSubDefault')}
+              {t('authSubDefault')}
             </p>
           </div>
           <button
@@ -174,8 +159,7 @@ export function AuthModal({
           </button>
         </div>
 
-        {mode !== 'otp' && (
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 mx-6 mt-5 p-1 rounded-xl">
+        <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 mx-6 mt-5 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => {
@@ -204,8 +188,7 @@ export function AuthModal({
             >
               {t('signUpTab')}
             </button>
-          </div>
-        )}
+        </div>
 
         <div className="p-6">
           {error && (
@@ -217,7 +200,6 @@ export function AuthModal({
               <span>{error}</span>
             </div>
           )}
-
           {mode === 'signin' && (
             <form onSubmit={handleSignInSubmit} className="space-y-4">
               <div>
@@ -377,62 +359,17 @@ export function AuthModal({
                   type="password"
                   value={signUpPassword}
                   onChange={(e) => setSignUpPassword(e.target.value)}
-                  placeholder={t('min6CharsPlaceholder')}
+                  autoComplete="new-password"
                   className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('passwordRequirements')}</p>
               </div>
 
               <button
                 type="submit"
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
               >
-                {t('createAccountOtpBtn')}
-              </button>
-            </form>
-          )}
-
-          {mode === 'otp' && (
-            <form onSubmit={handleOtpSubmit} className="space-y-4">
-              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  {t('emailVerifyActive')}
-                </div>
-                <p className="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
-                  {t('otpInstructionPrefix')} <strong className="font-mono text-sm">{generatedOtp}</strong>{' '}
-                  {t('otpInstructionSuffix')}{' '}
-                  <span className="font-semibold">{pendingUser?.email}</span>.
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="otp-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  {t('otpCodeLabel')}
-                </label>
-                <div className="relative">
-                  <KeyRound
-                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder={generatedOtp}
-                    className="w-full pl-10 pr-4 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                {t('verifyContinueBtn')}
+                {t('signUpTab')}
               </button>
             </form>
           )}
