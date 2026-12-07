@@ -16,9 +16,9 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  PaymentMethod,
   Product,
   Store,
-  StoreCategory,
   UniversitySector,
   UserProfile,
   VendorType,
@@ -206,6 +206,9 @@ export interface PlaceOrderInput {
   pickupSpot: string;
   items: OrderItem[];
   paymentProofUrl: string;
+  paymentMethod?: PaymentMethod;
+  paymentRef?: string;
+  paymentSummary?: string;
   orders: Order[];
   products: Product[];
   nowIso?: string;
@@ -226,6 +229,9 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     pickupSpot,
     items,
     paymentProofUrl,
+    paymentMethod,
+    paymentRef,
+    paymentSummary,
     orders,
     products,
     nowIso,
@@ -272,6 +278,9 @@ export function placeOrderTransition(input: PlaceOrderInput): PlaceOrderResult {
     items: items.map((i) => ({ ...i })),
     total_price,
     payment_proof_url: paymentProofUrl,
+    ...(paymentMethod ? { payment_method: paymentMethod } : {}),
+    ...(paymentRef ? { payment_ref: paymentRef } : {}),
+    ...(paymentSummary ? { payment_summary: paymentSummary } : {}),
     status: 'Pending Verification',
     completed_by: null,
     created_at: nowIso ?? new Date().toISOString(),
@@ -416,7 +425,6 @@ export function filterStores(
   stores: Store[],
   products: Product[],
   query: string,
-  category: StoreCategory | 'All',
   campus: string | 'All' = 'All',
   vendorType: VendorType | 'All' = 'All'
 ): Store[] {
@@ -429,9 +437,6 @@ export function filterStores(
     if (vendorType !== 'All' && store.vendor_type !== vendorType) {
       return false;
     }
-    if (category !== 'All' && store.category !== category) {
-      return false;
-    }
 
     if (!trimmed) {
       return true;
@@ -442,8 +447,7 @@ export function filterStores(
       store.seller_name.toLowerCase().includes(trimmed) ||
       store.campus.toLowerCase().includes(trimmed) ||
       store.tagline.toLowerCase().includes(trimmed) ||
-      store.announcement.toLowerCase().includes(trimmed) ||
-      store.category.toLowerCase().includes(trimmed);
+      store.announcement.toLowerCase().includes(trimmed);
 
     if (storeMatches) return true;
 
@@ -1568,4 +1572,108 @@ export function formatBreakReturnLabel(
     return `Back at ${formatted}`;
   }
   return store.break_note?.trim() ?? '';
+}
+
+export function buildGoogleMapsSearchUrl(spot: string, campus?: string): string {
+  const query = [spot.trim(), campus?.trim()].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query || 'Malaysia')}`;
+}
+
+export const GOOGLE_PAY_URL = 'https://pay.google.com/';
+
+export function buildGoogleSearchUrl(query: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(query.trim() || 'online payment')}`;
+}
+
+export const MALAYSIAN_EWALLETS = [
+  {
+    id: 'touchngo',
+    label: "Touch 'n Go eWallet",
+    portalUrl: 'https://www.touchngo.com.my/',
+  },
+  {
+    id: 'grabpay',
+    label: 'GrabPay',
+    portalUrl: 'https://www.grab.com/my/pay/',
+  },
+  {
+    id: 'boost',
+    label: 'Boost',
+    portalUrl: 'https://www.myboost.co/',
+  },
+  {
+    id: 'shopeepay',
+    label: 'ShopeePay',
+    portalUrl: 'https://shopee.com.my/m/shopeepay',
+  },
+  {
+    id: 'mae',
+    label: 'MAE / Maybank2u',
+    portalUrl: 'https://www.maybank2u.com.my/',
+  },
+] as const;
+
+export const MALAYSIAN_FPX_BANKS = [
+  { id: 'maybank2u', label: 'Maybank2u (MBB)', portalUrl: 'https://www.maybank2u.com.my/' },
+  { id: 'cimb', label: 'CIMB Clicks', portalUrl: 'https://www.cimbclicks.com.my/' },
+  { id: 'pbe', label: 'Public Bank (PBe)', portalUrl: 'https://www.pbebank.com/' },
+  { id: 'rhb', label: 'RHB Now', portalUrl: 'https://onlinebanking.rhbgroup.com/' },
+  { id: 'hlb', label: 'Hong Leong Connect', portalUrl: 'https://s.hongleongconnect.my/' },
+  { id: 'ambank', label: 'AmOnline', portalUrl: 'https://ambank.amonline.com.my/' },
+  { id: 'bankislam', label: 'Bank Islam GO', portalUrl: 'https://www.bankislam.biz/' },
+  { id: 'bsn', label: 'BSN MyBSN', portalUrl: 'https://www.mybsn.com.my/' },
+  { id: 'ocbc', label: 'OCBC Malaysia', portalUrl: 'https://internet.ocbc.com.my/' },
+  { id: 'uob', label: 'UOB Personal', portalUrl: 'https://pib.uob.com.my/' },
+] as const;
+
+export function detectCardBrand(rawCardNumber: string): 'Visa' | 'Mastercard' | 'Amex' | 'Card' {
+  const digits = rawCardNumber.replace(/\D/g, '');
+  if (!digits) return 'Card';
+  if (digits.startsWith('4')) return 'Visa';
+  if (/^3[47]/.test(digits)) return 'Amex';
+  const two = Number.parseInt(digits.slice(0, 2), 10);
+  const four = Number.parseInt(digits.slice(0, 4), 10);
+  if ((two >= 51 && two <= 55) || (digits.length >= 4 && four >= 2221 && four <= 2720)) {
+    return 'Mastercard';
+  }
+  return 'Card';
+}
+
+export function validateCardNumberLuhn(rawCardNumber: string): boolean {
+  const digits = rawCardNumber.replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19) return false;
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = Number.parseInt(digits[i], 10);
+    if (shouldDouble) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+}
+
+export function validateCardExpiry(expiry: string, now = new Date()): boolean {
+  const match = expiry.trim().match(/^(\d{2})\/(\d{2})$/);
+  if (!match) return false;
+  const month = Number.parseInt(match[1], 10);
+  const year = 2000 + Number.parseInt(match[2], 10);
+  if (month < 1 || month > 12) return false;
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  return year > curYear || (year === curYear && month >= curMonth);
+}
+
+export function formatCardNumberInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+
+export function formatCardExpiryInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }

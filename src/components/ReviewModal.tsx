@@ -1,4 +1,4 @@
-import { AlertCircle, Camera, Sparkles, Star, Upload, X } from 'lucide-react';
+import { AlertCircle, Camera, Star, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import type { Language, Order, Review } from '../types/jomorder';
@@ -25,18 +25,11 @@ interface ReviewModalProps {
   onDeleteReview?: (reviewId: number) => void;
 }
 
-const SAMPLE_PROOF_PHOTOS: Record<number, string> = {
-  1: '/src/assets/images/product_nasi_lemak_1796141202746.jpg',
-  2: '/src/assets/images/product_karipap_pusing_1796141201413.jpg',
-  3: '/src/assets/images/product_desk_lamp_tech_1796141203361.jpg',
-};
-
 export function ReviewModal({
   isOpen,
   order,
   existingReview = null,
   language,
-  prefillPhoto = false,
   onClose,
   onSubmitReview,
   onUpdateReview,
@@ -72,15 +65,6 @@ export function ReviewModal({
     setError('');
   }, [isOpen, existingReview]);
 
-  // Photo-first mode: arriving from "Snap a Photo" auto-attaches the sample proof photo
-  useEffect(() => {
-    if (!isOpen || !order || !prefillPhoto || existingReview) return;
-    setPhotoUrl(
-      SAMPLE_PROOF_PHOTOS[order.store_id] ??
-        '/src/assets/images/product_kuih_serimuka_1796141200813.jpg'
-    );
-  }, [isOpen, order, prefillPhoto, existingReview]);
-
   if (!isOpen || !order) return null;
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,13 +77,6 @@ export function ReviewModal({
       }
     };
     reader.readAsDataURL(file);
-  };
-
-  const handleUseSamplePhoto = () => {
-    setPhotoUrl(
-      SAMPLE_PROOF_PHOTOS[order.store_id] ??
-        '/src/assets/images/product_kuih_serimuka_1796141200813.jpg'
-    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -239,14 +216,6 @@ export function ReviewModal({
                   className="sr-only"
                 />
               </label>
-              <button
-                type="button"
-                onClick={handleUseSamplePhoto}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 rounded-xl transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {t('useSamplePhotoBtn')}
-              </button>
             </div>
 
             {photoUrl && (

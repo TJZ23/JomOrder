@@ -11,10 +11,12 @@ import {
   Crown,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   Handshake,
   History,
   Lock,
+  MapPin,
   MessageCircle,
   Minus,
   MoreHorizontal,
@@ -42,7 +44,6 @@ import {
   translateEstimatedPickup,
   translateOrderStatus,
   translateProductTag,
-  translateStoreCategory,
   translateVendorType,
   translateWeekday,
 } from '../data/i18n';
@@ -56,7 +57,6 @@ import type {
   OrderStatus,
   Product,
   Store,
-  StoreCategory,
   StoreStatus,
   VendorType,
   WeeklySchedule,
@@ -64,6 +64,7 @@ import type {
 import {
   DAYS_SUN_TO_SAT,
   addMinutesToTime24,
+  buildGoogleMapsSearchUrl,
   buildGroupedUniversityOptions,
   buildSellerOrderWhatsAppMessage,
   buildWhatsAppUrl,
@@ -144,13 +145,6 @@ const STATUS_FILTERS: Array<OrderStatus | 'All'> = [
   'Rejected',
 ];
 
-const CATEGORIES: StoreCategory[] = [
-  'Campus Bites & Bakes',
-  'Thrift & Vintage',
-  'Crafts & Merch',
-  'Gadgets & Dorm',
-];
-
 export function SellerDashboardView({
   stores,
   activeStore,
@@ -205,7 +199,6 @@ export function SellerDashboardView({
   const [settingsCampus, setSettingsCampus] = useState<string>(campusList[0] || MALAYSIAN_UNIVERSITIES[0]);
   const [settingsVendorType, setSettingsVendorType] =
     useState<VendorType>('Student Merchant');
-  const [settingsCategory, setSettingsCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [settingsTagline, setSettingsTagline] = useState('');
   const [settingsAnnouncement, setSettingsAnnouncement] = useState('');
   const [settingsSchedule, setSettingsSchedule] = useState<WeeklySchedule>(() =>
@@ -228,7 +221,6 @@ export function SellerDashboardView({
     const listed = campusList.includes(activeStore.campus);
     setSettingsCampus(listed ? activeStore.campus : (campusList[0] || MALAYSIAN_UNIVERSITIES[0]));
     setSettingsVendorType(activeStore.vendor_type);
-    setSettingsCategory(activeStore.category);
     setSettingsTagline(activeStore.tagline);
     setSettingsAnnouncement(activeStore.announcement);
     setSettingsSchedule(resolveStoreWeeklySchedule(activeStore));
@@ -362,7 +354,6 @@ export function SellerDashboardView({
       store_name: settingsName.trim() || activeStore.store_name,
       campus: resolvedCampus,
       vendor_type: settingsVendorType,
-      category: settingsCategory,
       tagline: settingsTagline.trim() || activeStore.tagline,
       announcement: settingsAnnouncement.trim(),
       weekly_schedule: settingsSchedule,
@@ -860,10 +851,20 @@ export function SellerDashboardView({
                             {translateOrderStatus(language, order.status)}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {t('queuePrefix')} #{order.queue_number} · {order.pickup_spot} ·{' '}
-                          {translateEstimatedPickup(language, order.estimated_pickup_time)} ·{' '}
-                          {formatOrderTimestamp(order.created_at)}
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span>{t('queuePrefix')} #{order.queue_number} ·</span>
+                          <a
+                            href={buildGoogleMapsSearchUrl(order.pickup_spot, activeStore.campus)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
+                            title={t('viewOnGoogleMaps')}
+                          >
+                            <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>{order.pickup_spot}</span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                          </a>
+                          <span>· {translateEstimatedPickup(language, order.estimated_pickup_time)} · {formatOrderTimestamp(order.created_at)}</span>
                         </div>
                       </div>
                     </div>
@@ -1226,34 +1227,17 @@ export function SellerDashboardView({
             </div>
 
             <div>
-              <label htmlFor="set-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {t('categoryLabel')}
+              <label htmlFor="set-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {t('taglineLabel')}
               </label>
-              <FilterDropdown
-                id="set-category"
-                label={t('categoryLabel')}
-                variant="form"
-                value={settingsCategory}
-                onChange={(val) => setSettingsCategory(val as StoreCategory)}
-                options={CATEGORIES.map((cat) => ({
-                  value: cat,
-                  label: translateStoreCategory(language, cat),
-                }))}
+              <input
+                id="set-tagline"
+                type="text"
+                value={settingsTagline}
+                onChange={(e) => setSettingsTagline(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="set-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t('taglineLabel')}
-            </label>
-            <input
-              id="set-tagline"
-              type="text"
-              value={settingsTagline}
-              onChange={(e) => setSettingsTagline(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
-            />
           </div>
 
           <div>
@@ -1401,6 +1385,27 @@ export function SellerDashboardView({
                 onChange={(e) => setSettingsPickups(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl"
               />
+              {settingsPickups.trim() && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {settingsPickups
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((spot) => (
+                      <a
+                        key={spot}
+                        href={buildGoogleMapsSearchUrl(spot, settingsCampus)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors"
+                      >
+                        <MapPin className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>{spot}</span>
+                        <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                      </a>
+                    ))}
+                </div>
+              )}
             </div>
 
             <div>

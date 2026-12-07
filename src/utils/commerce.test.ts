@@ -3,15 +3,19 @@ import assert from 'node:assert/strict';
 import {
   TRANSLATIONS,
   translateOrderStatus,
-  translateStoreCategory,
   translateVendorType,
   translateWeekday,
 } from '../data/i18n';
 import {
   DAYS_SUN_TO_SAT,
+  GOOGLE_PAY_URL,
+  MALAYSIAN_EWALLETS,
+  MALAYSIAN_FPX_BANKS,
   addMinutesToTime24,
   adjustProductStock,
   aggregateWeeklySales,
+  buildGoogleMapsSearchUrl,
+  buildGoogleSearchUrl,
   buildTelegramChannelText,
   buildWhatsAppBroadcastText,
   buildWhatsAppUrl,
@@ -22,6 +26,7 @@ import {
   computeSellerMetrics,
   computeStoreDailyBreakdown,
   createDefaultWeeklySchedule,
+  detectCardBrand,
   evaluateBuyerBadges,
   evaluateSellerBadges,
   extractBankAccountNumber,
@@ -46,6 +51,8 @@ import {
   slugifyStoreName,
   suggestProductDetails,
   updateOrderStatusTransition,
+  validateCardExpiry,
+  validateCardNumberLuhn,
 } from './commerce';
 import {
   deriveUniversityShortName,
@@ -64,7 +71,6 @@ const sampleStore: Store = {
   seller_phone: '60123456789',
   campus: 'Universiti Malaya (UM)',
   vendor_type: 'Student Merchant',
-  category: 'Campus Bites & Bakes',
   tagline: 'Whisked Uji matcha & brownies',
   announcement: 'Pickup at 7th College Block B Foyer',
   pickup_locations: ['7th College Block B Foyer', 'UM Central Library Steps'],
@@ -127,7 +133,6 @@ test('tri-lingual i18n dictionary maintains 100% key parity across EN, BM, and Z
 
   assert.equal(translateOrderStatus('zh', 'Preparing'), '正在制作中');
   assert.equal(translateOrderStatus('bm', 'Ready for Pickup'), 'Sedia Diambil');
-  assert.equal(translateStoreCategory('zh', 'Campus Bites & Bakes'), '校园美食与烘焙');
   assert.equal(translateVendorType('bm', 'Student Merchant'), 'Usahawan Pelajar');
   assert.equal(translateWeekday('zh', 'Fri', true), '五');
   assert.equal(translateWeekday('bm', 'Mon', false), 'Isn');
@@ -281,7 +286,7 @@ test('updateOrderStatusTransition records completed_by buyer vs seller and resto
   assert.equal(rejected.products.find((p) => p.id === 102)!.stock, 5);
 });
 
-test('filterStores filters across campus, vendor_type, category, and search query', () => {
+test('filterStores filters across campus, vendor_type, and search query', () => {
   const stores: Store[] = [
     sampleStore,
     {
@@ -290,13 +295,12 @@ test('filterStores filters across campus, vendor_type, category, and search quer
       store_name: 'Mak Cik Salmah Curry Puffs',
       campus: 'Universiti Teknologi MARA (UiTM)',
       vendor_type: 'Campus Partner / Cottage Business',
-      category: 'Campus Bites & Bakes',
     },
   ];
 
-  assert.equal(filterStores(stores, sampleProducts, '', 'All', 'Universiti Teknologi MARA (UiTM)', 'All').length, 1);
-  assert.equal(filterStores(stores, sampleProducts, '', 'All', 'All', 'Campus Partner / Cottage Business')[0].id, 2);
-  assert.equal(filterStores(stores, sampleProducts, 'matcha', 'All', 'Universiti Malaya (UM)', 'Student Merchant').length, 1);
+  assert.equal(filterStores(stores, sampleProducts, '', 'Universiti Teknologi MARA (UiTM)', 'All').length, 1);
+  assert.equal(filterStores(stores, sampleProducts, '', 'All', 'Campus Partner / Cottage Business')[0].id, 2);
+  assert.equal(filterStores(stores, sampleProducts, 'matcha', 'Universiti Malaya (UM)', 'Student Merchant').length, 1);
 });
 
 test('aggregateWeeklySales, prep sheet, broadcast channels, AI report, and CSV work cleanly', () => {
@@ -733,4 +737,28 @@ test('weekly operating schedule (Sun-Sat) and break return time helpers format c
   assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'bm'), 'Kembali pada 3:00 PTG');
   assert.equal(formatBreakReturnLabel({ break_until: '15:00' }, 'zh'), '下午 3:00 恢复营业');
   assert.equal(formatBreakReturnLabel({}, 'en'), '');
+});
+
+test('Google Maps pickup spot links and card Luhn/expiry validators work reliably', () => {
+  const mapUrl = buildGoogleMapsSearchUrl('7th College Block B Foyer', 'Universiti Malaya (UM)');
+  assert.equal(
+    mapUrl,
+    'https://www.google.com/maps/search/?api=1&query=7th%20College%20Block%20B%20Foyer%2C%20Universiti%20Malaya%20(UM)'
+  );
+
+  assert.equal(detectCardBrand('4532 0151 1283 0366'), 'Visa');
+  assert.equal(detectCardBrand('5425 2334 3010 9903'), 'Mastercard');
+  assert.equal(validateCardNumberLuhn('4532 0151 1283 0366'), true);
+  assert.equal(validateCardNumberLuhn('4532 0151 1283 0367'), false);
+  assert.equal(validateCardExpiry('12/28', new Date('2026-12-07T10:00:00')), true);
+  assert.equal(validateCardExpiry('11/26', new Date('2026-12-07T10:00:00')), false);
+  assert.equal(validateCardExpiry('13/28', new Date('2026-12-07T10:00:00')), false);
+
+  assert.equal(GOOGLE_PAY_URL, 'https://pay.google.com/');
+  assert.equal(
+    buildGoogleSearchUrl('Maybank2u online banking'),
+    'https://www.google.com/search?q=Maybank2u%20online%20banking'
+  );
+  assert.ok(MALAYSIAN_EWALLETS.every((w) => w.portalUrl.startsWith('https://')));
+  assert.ok(MALAYSIAN_FPX_BANKS.every((b) => b.portalUrl.startsWith('https://')));
 });

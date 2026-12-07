@@ -1,36 +1,29 @@
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Clock,
   Copy,
-  CreditCard,
   Download,
-  Landmark,
-  Loader2,
+  ExternalLink,
   MapPin,
   QrCode,
-  Receipt,
-  Sparkles,
   Ticket,
-  Upload,
-  Wallet,
   X,
-  Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getTranslation, translateEstimatedPickup } from '../data/i18n';
-import { generateSampleReceiptDataUrl } from '../data/svgAssets';
 import type {
   CartMap,
   CartNotesMap,
   Language,
   Order,
+  PaymentMethod,
   Product,
   Store,
   UserProfile,
 } from '../types/jomorder';
 import {
+  buildGoogleMapsSearchUrl,
   computeCartSummary,
   computeDynamicQueueEta,
   extractBankAccountNumber,
@@ -38,6 +31,7 @@ import {
   normalizeMalaysianPhone,
   resolveStorePickupLocations,
 } from '../utils/commerce';
+import { PaymentGatewaySection, type VerifiedPaymentResult } from './PaymentGatewaySection';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -56,6 +50,9 @@ interface CheckoutModalProps {
     pickupSpot: string;
     items: ReturnType<typeof computeCartSummary>['items'];
     paymentProofUrl: string;
+    paymentMethod?: PaymentMethod;
+    paymentRef?: string;
+    paymentSummary?: string;
   }) => Order;
   onViewOrders: () => void;
   onNotify: (text: string, type?: 'success' | 'info' | 'warning') => void;
@@ -84,25 +81,10 @@ export function CheckoutModal({
   const [selectedPickupSpot, setSelectedPickupSpot] = useState(
     campusPickupLocations[0] ?? 'Campus Pickup Booth'
   );
-  const [paymentProofUrl, setPaymentProofUrl] = useState('');
+  const [verifiedPayment, setVerifiedPayment] = useState<VerifiedPaymentResult | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('ewallet');
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
-
-  // Payment method: 'ewallet' (phone+PIN / scan-to-confirm), 'card', 'bank'
-  const [paymentMethod, setPaymentMethod] = useState<'ewallet' | 'card' | 'bank'>('ewallet');
-  const [ewalletName, setEwalletName] = useState('touchngo');
-  const [ewalletPhone, setEwalletPhone] = useState('');
-  const [ewalletPin, setEwalletPin] = useState('');
-  const [ewalletAuthed, setEwalletAuthed] = useState(false);
-  const [ewalletPaying, setEwalletPaying] = useState(false);
-
-  const EWALLETS = [
-    { id: 'touchngo', label: 'Touch \'n Go eWallet' },
-    { id: 'grabpay', label: 'GrabPay' },
-    { id: 'boost', label: 'Boost' },
-    { id: 'shopeepay', label: 'ShopeePay' },
-    { id: 'maz2u', label: 'MAE / Maybank2u' },
-  ] as const;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,62 +128,10 @@ export function CheckoutModal({
 
   const handleClose = () => {
     setConfirmedOrder(null);
-    setPaymentProofUrl('');
+    setVerifiedPayment(null);
+    setPaymentMethod('ewallet');
     setError('');
     onClose();
-  };
-
-  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPaymentProofUrl(reader.result);
-        setError('');
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleUseDemoReceipt = () => {
-    const refNo = `DN${String(Date.now()).slice(-8)}`;
-    setPaymentProofUrl(
-      generateSampleReceiptDataUrl(formatRM(summary.total_price), refNo, store.store_name)
-    );
-    setError('');
-    onNotify(t('toastDemoReceiptAttached'), 'info');
-  };
-
-  // E-wallet: link the wallet via phone + PIN (simulated), then the exact amount
-  // is deducted on payment — no receipt screenshot needed.
-  const handleEwalletLink = () => {
-    const cleanPhone = normalizeMalaysianPhone(ewalletPhone);
-    if (cleanPhone.length < 10) {
-      setError(t('errValidPhone'));
-      return;
-    }
-    if (!/^\d{6}$/.test(ewalletPin)) {
-      setError(t('errEwalletPin'));
-      return;
-    }
-    setEwalletAuthed(true);
-    setError('');
-    onNotify(t('toastEwalletLinked'), 'success');
-  };
-
-  const handleEwalletPay = () => {
-    if (!ewalletAuthed) return;
-    setEwalletPaying(true);
-    // Simulated instant transfer of the exact amount
-    window.setTimeout(() => {
-      const refNo = `EW${String(Date.now()).slice(-8)}`;
-      setPaymentProofUrl(
-        generateSampleReceiptDataUrl(formatRM(summary.total_price), refNo, store.store_name)
-      );
-      setEwalletPaying(false);
-      onNotify(t('toastEwalletPaid'), 'success');
-    }, 900);
   };
 
   const handleSaveQr = () => {
@@ -244,8 +174,10 @@ export function CheckoutModal({
       setError(t('errEmptyBag'));
       return;
     }
-    if (!paymentProofUrl) {
-      setError(t('errNeedReceipt'));
+    if (!verifiedPayment?.proofUrl) {
+      setError(
+        paymentMethod === 'ewallet' ? t('errNeedReceipt') : t('errCompletePaymentFirst')
+      );
       return;
     }
 
@@ -255,7 +187,10 @@ export function CheckoutModal({
       buyerPhone,
       pickupSpot: selectedPickupSpot,
       items: summary.items,
-      paymentProofUrl,
+      paymentProofUrl: verifiedPayment.proofUrl,
+      paymentMethod: verifiedPayment.method,
+      paymentRef: verifiedPayment.reference,
+      paymentSummary: verifiedPayment.summary,
     });
     setConfirmedOrder(newOrder);
   };
@@ -315,9 +250,15 @@ export function CheckoutModal({
             <div className="max-w-md mx-auto bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-left text-xs space-y-2">
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 dark:text-slate-400">{t('pickupSpotText')}</span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {confirmedOrder.pickup_spot}
-                </span>
+                <a
+                  href={buildGoogleMapsSearchUrl(confirmedOrder.pickup_spot, store.campus)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline text-right inline-flex items-center gap-1"
+                >
+                  <span>{confirmedOrder.pickup_spot}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                </a>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 dark:text-slate-400">{t('estPickupLabel')}</span>
@@ -447,14 +388,26 @@ export function CheckoutModal({
                       </span>
                     </div>
 
-                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                      <span>
-                        {selectedPickupSpot}
-                        <span className="block text-[10px] font-medium text-emerald-700 dark:text-emerald-300/80 mt-0.5">
-                          {t('pickupSpotSellerAssignedNote')}
+                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block truncate">{selectedPickupSpot}</span>
+                          <span className="block text-[10px] font-medium text-emerald-700 dark:text-emerald-300/80 mt-0.5">
+                            {t('pickupSpotSellerAssignedNote')}
+                          </span>
                         </span>
-                      </span>
+                      </div>
+                      <a
+                        href={buildGoogleMapsSearchUrl(selectedPickupSpot, store.campus)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0 transition-colors"
+                      >
+                        <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{t('viewOnGoogleMaps')}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </a>
                     </div>
                   </div>
 
@@ -499,289 +452,73 @@ export function CheckoutModal({
                   </div>
                 </div>
 
-                {/* Right Column: DuitNow QR & Receipt Upload */}
+                {/* Right Column: DuitNow QR & Authentic Payment Methods */}
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-3">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
-                      <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-                      {t('duitnowQrStep')}
-                    </div>
-
-                    <div className="bg-white rounded-2xl p-2 border border-rose-100 shadow-xs">
-                      <img
-                        src={store.duitnow_qr_url}
-                        alt={`DuitNow QR for ${store.store_name}`}
-                        className="w-36 h-40 object-contain mx-auto"
-                      />
-                    </div>
-
-                    <div className="text-xs text-slate-700 dark:text-slate-200 font-medium">
-                      {store.bank_details}
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2 pt-1 w-full">
-                      <button
-                        type="button"
-                        onClick={handleSaveQr}
-                        className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1.5"
-                      >
-                        <Download className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
-                        {t('saveQrBtn')}
-                      </button>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyText(summary.total_price.toFixed(2), t('exactRmLabel'))
-                          }
-                          className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
-                        >
-                          <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
-                          <span>{t('copyAmountBtn')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyText(bankAccountNumber, t('accountNumLabel'))}
-                          className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
-                        >
-                          <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
-                          <span>{t('copyBankBtn')}</span>
-                        </button>
+                  {paymentMethod === 'ewallet' && (
+                    <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-3">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
+                        <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                        {t('duitnowQrStep')}
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Payment Method picker */}
-                  <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      {t('paymentMethodStep')}
-                    </span>
-
-                    <div className="flex flex-wrap gap-2">
-                      {(
-                        [
-                          { id: 'ewallet', label: t('payEwalletLabel') },
-                          { id: 'card', label: t('payCardLabel') },
-                          { id: 'bank', label: t('payBankLabel') },
-                        ] as const
-                      ).map((m) => {
-                        const active = paymentMethod === m.id;
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => {
-                              setPaymentMethod(m.id);
-                              setPaymentProofUrl('');
-                            }}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                              active
-                                ? 'bg-emerald-600 text-white shadow-sm'
-                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                            }`}
-                          >
-                            {m.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* E-wallet flow: pick wallet → link phone+PIN → pay exact amount */}
-                    {paymentMethod === 'ewallet' && !paymentProofUrl && (
-                      <div className="space-y-2.5 slide-left-enter">
-                        <div className="flex flex-wrap gap-1.5">
-                          {EWALLETS.map((w) => {
-                            const active = ewalletName === w.id;
-                            return (
-                              <button
-                                key={w.id}
-                                type="button"
-                                onClick={() => {
-                                  setEwalletName(w.id);
-                                  setEwalletAuthed(false);
-                                }}
-                                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-                                  active
-                                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
-                                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                                }`}
-                              >
-                                {w.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {!ewalletAuthed ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-end">
-                            <div className="space-y-1.5">
-                              <label htmlFor="ewallet-phone" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                {t('ewalletPhoneLabel')}
-                              </label>
-                              <input
-                                id="ewallet-phone"
-                                type="tel"
-                                value={ewalletPhone}
-                                onChange={(e) => setEwalletPhone(e.target.value)}
-                                placeholder="01122334455"
-                                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                              />
-                              <label htmlFor="ewallet-pin" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                {t('ewalletPinLabel')}
-                              </label>
-                              <input
-                                id="ewallet-pin"
-                                type="password"
-                                inputMode="numeric"
-                                maxLength={6}
-                                value={ewalletPin}
-                                onChange={(e) => setEwalletPin(e.target.value.replace(/\D/g, ''))}
-                                placeholder="••••••"
-                                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleEwalletLink}
-                              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 text-white text-xs font-bold whitespace-nowrap"
-                            >
-                              {t('ewalletLinkBtn')}
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                            <div className="text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
-                              <div className="font-extrabold flex items-center gap-1.5">
-                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                {EWALLETS.find((w) => w.id === ewalletName)?.label}
-                              </div>
-                              <div>
-                                {t('ewalletScanNote')} {formatRM(summary.total_price)}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleEwalletPay}
-                              disabled={ewalletPaying}
-                              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold whitespace-nowrap flex items-center gap-2 transition-all active:scale-95"
-                            >
-                              {ewalletPaying ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                                  {t('ewalletPayingLabel')}
-                                </>
-                              ) : (
-                                <>
-                                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                                  {t('ewalletPayBtn')} {formatRM(summary.total_price)}
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Card flow */}
-                    {paymentMethod === 'card' && !paymentProofUrl && (
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5">
-                            <CreditCard className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                            {t('payCardNote')}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-slate-800 dark:text-slate-100">{store.bank_details}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyText(extractBankAccountNumber(store.bank_details), t('accountNumLabel'))}
-                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:border-emerald-400 transition-colors whitespace-nowrap"
-                          >
-                            {t('copyBankBtn')}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Bank transfer flow */}
-                    {paymentMethod === 'bank' && !paymentProofUrl && (
-                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300 space-y-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Landmark className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                          {t('payBankNote')}
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-slate-800 dark:text-slate-100">{store.bank_details}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyText(extractBankAccountNumber(store.bank_details), t('accountNumLabel'))}
-                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:border-emerald-400 transition-colors whitespace-nowrap"
-                          >
-                            {t('copyBankBtn')}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Receipt Upload */}
-                  {(paymentMethod !== 'ewallet' || !ewalletAuthed) && (
-                  <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                        {t('paymentProofStep')}
-                      </span>
-                      {paymentProofUrl && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          {t('attachedLabel')}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer whitespace-nowrap">
-                        <Upload className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                        {t('uploadReceiptBtn')}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleReceiptUpload}
-                          className="sr-only"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleUseDemoReceipt}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-900 bg-amber-200 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        {t('useDemoReceiptBtn')}
-                      </button>
-                    </div>
-
-                    {paymentProofUrl && (
-                      <div className="p-2 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-3">
+                      <div className="bg-white rounded-2xl p-2 border border-rose-100 shadow-xs">
                         <img
-                          src={paymentProofUrl}
-                          alt="DuitNow receipt"
-                          className="w-12 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
+                          src={store.duitnow_qr_url}
+                          alt={`DuitNow QR for ${store.store_name}`}
+                          className="w-36 h-40 object-contain mx-auto"
                         />
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 flex-1">
-                          <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                            {t('receiptReadyTitle')}
-                          </div>
-                          <div>
-                            {t('aiOcrMatchNote')} {formatRM(summary.total_price)}
-                          </div>
+                      </div>
+
+                      <div className="text-xs text-slate-700 dark:text-slate-200 font-medium">
+                        {store.bank_details}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 pt-1 w-full">
+                        <button
+                          type="button"
+                          onClick={handleSaveQr}
+                          className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+                          {t('saveQrBtn')}
+                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(summary.total_price.toFixed(2), t('exactRmLabel'))
+                            }
+                            className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
+                          >
+                            <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                            <span>{t('copyAmountBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(bankAccountNumber, t('accountNumLabel'))}
+                            className="flex-1 min-w-[130px] py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap"
+                          >
+                            <Copy className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                            <span>{t('copyBankBtn')}</span>
+                          </button>
                         </div>
                       </div>
-                    )}
-                  </div>
+                    </div>
                   )}
+
+                  <PaymentGatewaySection
+                    idPrefix="checkout"
+                    amountRm={summary.total_price}
+                    recipientName={store.store_name}
+                    bankDetails={store.bank_details}
+                    language={language}
+                    activeMethod={paymentMethod}
+                    onMethodChange={setPaymentMethod}
+                    verifiedPayment={verifiedPayment}
+                    onPaymentVerified={setVerifiedPayment}
+                    onNotify={onNotify}
+                    onError={setError}
+                  />
                 </div>
               </div>
             </div>

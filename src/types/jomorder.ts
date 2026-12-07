@@ -3,6 +3,7 @@ export type ThemeMode = 'light' | 'dark';
 export type UserRole = 'buyer' | 'seller';
 export type ProPlan = 'pro_monthly' | 'pro_annual';
 export type StoreStatus = 'open' | 'paused' | 'closed';
+export type PaymentMethod = 'ewallet' | 'card' | 'bank';
 
 export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
 
@@ -48,12 +49,6 @@ export interface CustomUniversity {
 }
 
 export type CompletedBy = 'buyer' | 'seller' | null;
-
-export type StoreCategory =
-  | 'Campus Bites & Bakes'
-  | 'Thrift & Vintage'
-  | 'Crafts & Merch'
-  | 'Gadgets & Dorm';
 
 export type OrderStatus =
   | 'Pending Verification'
@@ -143,7 +138,6 @@ export interface Store {
   seller_phone: string;
   campus: string;
   vendor_type: VendorType;
-  category: StoreCategory;
   tagline: string;
   announcement: string;
   pickup_locations: string[];
@@ -211,6 +205,9 @@ export interface Order {
   items: OrderItem[];
   total_price: number;
   payment_proof_url: string;
+  payment_method?: PaymentMethod;
+  payment_ref?: string;
+  payment_summary?: string;
   status: OrderStatus;
   previous_status?: OrderStatus;
   initial_estimated_pickup_time?: string;

@@ -3,12 +3,10 @@ import {
   ChevronDown,
   Compass,
   Crown,
-  FlaskConical,
   Globe,
   LogOut,
   Menu,
   PlusCircle,
-  RotateCcw,
   Settings,
   Sparkles,
   Ticket,
@@ -43,22 +41,13 @@ interface NavbarProps {
   onOpenProModal: () => void;
   onOpenBadgeModal: (tab?: 'buyer' | 'seller') => void;
   onOpenSettingsModal: () => void;
-  onSwitchDemoUser: (userId: string | null) => void;
   onLogout: () => void;
-  onResetDemoData: () => void;
 }
 
 const LANGUAGES: Array<{ code: Language; label: string }> = [
   { code: 'en', label: 'EN' },
   { code: 'bm', label: 'BM' },
   { code: 'zh', label: '中文' },
-];
-
-const DEMO_USERS: Array<{ id: string; label: string }> = [
-  { id: 'user-chloe', label: 'Chloe · UM' },
-  { id: 'user-salmah', label: 'Mak Cik Salmah · UiTM' },
-  { id: 'user-hafiz', label: 'Hafiz · UTAR' },
-  { id: 'user-ali', label: 'Ali · Buyer' },
 ];
 
 export function Navbar({
@@ -80,12 +69,9 @@ export function Navbar({
   onOpenProModal,
   onOpenBadgeModal,
   onOpenSettingsModal,
-  onSwitchDemoUser,
   onLogout,
-  onResetDemoData,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
   const userBadge = resolveUserDisplayedBadge(currentUser, stores, orders);
   const isSeller = currentUser?.role === 'seller' || hasOwnedStores;
@@ -126,13 +112,6 @@ export function Navbar({
     }
     return `${dimension} rounded-full grad-brand text-white flex items-center justify-center font-extrabold shrink-0`;
   };
-
-  const demoUserButtonClass = (active: boolean) =>
-    `w-full text-left px-3 py-2 text-xs font-semibold rounded-xl transition-colors ${
-      active
-        ? 'grad-brand text-white'
-        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
-    }`;
 
   return (
     <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
@@ -222,50 +201,6 @@ export function Navbar({
 
         {/* Account controls */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
-          {/* Demo panel trigger */}
-          <DropdownMenu
-            trigger={
-              <>
-                <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">{t('demoMode')}</span>
-                <ChevronDown className="w-3 h-3" aria-hidden="true" />
-              </>
-            }
-            triggerClassName="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-bold rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-dashed border-slate-300 dark:border-slate-700"
-            items={[
-              ...DEMO_USERS.map((demo) => ({
-                label: demo.label,
-                icon: (
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      currentUser?.id === demo.id ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                    aria-hidden="true"
-                  />
-                ),
-                onClick: () => onSwitchDemoUser(demo.id),
-              })),
-              {
-                label: t('guestBtn'),
-                icon: (
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      currentUser === null ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                    aria-hidden="true"
-                  />
-                ),
-                onClick: () => onSwitchDemoUser(null),
-              },
-              {
-                label: t('resetDemo'),
-                icon: <RotateCcw className="w-4 h-4 text-rose-500" aria-hidden="true" />,
-                onClick: onResetDemoData,
-                danger: true,
-              },
-            ]}
-          />
-
           {currentUser ? (
             <DropdownMenu
               trigger={
@@ -379,12 +314,6 @@ export function Navbar({
                   onClick: onOpenProModal,
                 },
                 {
-                  label: t('resetDemo'),
-                  icon: <RotateCcw className="w-4 h-4 text-rose-500" aria-hidden="true" />,
-                  onClick: onResetDemoData,
-                  danger: true,
-                },
-                {
                   label: t('settingsMenuLabel'),
                   icon: <Settings className="w-4 h-4 text-slate-500 dark:text-slate-300" aria-hidden="true" />,
                   onClick: onOpenSettingsModal,
@@ -471,40 +400,9 @@ export function Navbar({
             {isSeller ? t('navSellerPos') : t('navLaunchShop')}
           </button>
 
-          {/* Demo user switcher */}
+          {/* Language selector in mobile menu */}
           <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 mb-2 px-1">
-              <FlaskConical className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                {t('demoMode')}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {DEMO_USERS.map((demo) => (
-                <button
-                  key={demo.id}
-                  type="button"
-                  onClick={() => {
-                    onSwitchDemoUser(demo.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={demoUserButtonClass(currentUser?.id === demo.id)}
-                >
-                  {demo.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  onSwitchDemoUser(null);
-                  setMobileMenuOpen(false);
-                }}
-                className={demoUserButtonClass(currentUser === null)}
-              >
-                {t('guestBtn')}
-              </button>
-            </div>
-            <div className="flex items-center gap-1.5 mt-2">
+            <div className="flex items-center gap-1.5 mt-1">
               <Globe className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
               {LANGUAGES.map((item) => (
                 <button

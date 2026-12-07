@@ -52,7 +52,6 @@ export default function App() {
     addToast,
     visitStore,
     navigateTo,
-    switchDemoUser,
     signIn,
     registerPendingUser,
     verifyUserOtp,
@@ -91,7 +90,6 @@ export default function App() {
     updateProduct,
     changeProductStock,
     deleteProduct,
-    resetDemoData,
   } = useJomOrderState();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -163,9 +161,7 @@ export default function App() {
         onOpenProModal={() => setProModalOpen(true)}
         onOpenBadgeModal={handleOpenBadgeModal}
         onOpenSettingsModal={() => setSettingsModalOpen(true)}
-        onSwitchDemoUser={switchDemoUser}
         onLogout={logout}
-        onResetDemoData={resetDemoData}
       />
 
       <main className="flex-1">
@@ -276,7 +272,6 @@ export default function App() {
           <p>
             <span className="font-semibold grad-brand-text">JomOrder</span> · {t('footerTagline')}
           </p>
-          <span>{t('footerHackathonLabel')}</span>
         </div>
       </footer>
 
@@ -425,6 +420,7 @@ export default function App() {
         onUpgradePlan={upgradeStoreToPro}
         onUpgradeUserPlan={upgradeUserToPro}
         onOpenCreateStore={handleOpenCreateStore}
+        onNotify={addToast}
         currentUserId={currentUser?.id ?? null}
         currentUserHasPro={Boolean(currentUser?.pro_plan)}
         currentUserProPlan={currentUser?.pro_plan ?? null}

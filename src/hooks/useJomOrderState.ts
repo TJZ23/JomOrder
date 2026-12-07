@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getTranslation, translateOrderStatus } from '../data/i18n';
-import {
-  MALAYSIAN_UNIVERSITIES,
-  SEED_AD_BOOKINGS,
-  SEED_ORDERS,
-  SEED_PRODUCTS,
-  SEED_REVIEWS,
-  SEED_STORES,
-  SEED_USERS,
-} from '../data/seedData';
+import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
 import type {
   ActivePage,
@@ -22,11 +14,11 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  PaymentMethod,
   Product,
   ProPlan,
   Review,
   Store,
-  StoreCategory,
   StoreStatus,
   ThemeMode,
   ToastMessage,
@@ -54,33 +46,33 @@ import {
 import { useLocalStorage } from './useLocalStorage';
 
 const STORAGE_KEYS = {
-  users: 'jomorder_mc_users',
-  stores: 'jomorder_mc_stores',
-  products: 'jomorder_mc_products',
-  orders: 'jomorder_mc_orders',
-  reviews: 'jomorder_mc_reviews',
-  adBookings: 'jomorder_mc_ad_bookings',
-  currentUserId: 'jomorder_mc_current_user_id',
-  carts: 'jomorder_mc_carts',
-  cartNotes: 'jomorder_mc_cart_notes',
-  prepChecked: 'jomorder_mc_prep_checked',
-  guestOrderIds: 'jomorder_mc_guest_order_ids',
-  language: 'jomorder_mc_language',
-  theme: 'jomorder_mc_theme',
-  selectedCampus: 'jomorder_mc_selected_campus',
-  customUniversities: 'jomorder_mc_custom_universities',
-  notifications: 'jomorder_mc_notifications',
+  users: 'jomorder_v2_users',
+  stores: 'jomorder_v2_stores',
+  products: 'jomorder_v2_products',
+  orders: 'jomorder_v2_orders',
+  reviews: 'jomorder_v2_reviews',
+  adBookings: 'jomorder_v2_ad_bookings',
+  currentUserId: 'jomorder_v2_current_user_id',
+  carts: 'jomorder_v2_carts',
+  cartNotes: 'jomorder_v2_cart_notes',
+  prepChecked: 'jomorder_v2_prep_checked',
+  guestOrderIds: 'jomorder_v2_guest_order_ids',
+  language: 'jomorder_v2_language',
+  theme: 'jomorder_v2_theme',
+  selectedCampus: 'jomorder_v2_selected_campus',
+  customUniversities: 'jomorder_v2_custom_universities',
+  notifications: 'jomorder_v2_notifications',
 };
 
 export function useJomOrderState() {
-  const [users, setUsers] = useLocalStorage<UserProfile[]>(STORAGE_KEYS.users, SEED_USERS);
-  const [stores, setStores] = useLocalStorage<Store[]>(STORAGE_KEYS.stores, SEED_STORES);
-  const [products, setProducts] = useLocalStorage<Product[]>(STORAGE_KEYS.products, SEED_PRODUCTS);
-  const [orders, setOrders] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, SEED_ORDERS);
-  const [reviews, setReviews] = useLocalStorage<Review[]>(STORAGE_KEYS.reviews, SEED_REVIEWS);
+  const [users, setUsers] = useLocalStorage<UserProfile[]>(STORAGE_KEYS.users, []);
+  const [stores, setStores] = useLocalStorage<Store[]>(STORAGE_KEYS.stores, []);
+  const [products, setProducts] = useLocalStorage<Product[]>(STORAGE_KEYS.products, []);
+  const [orders, setOrders] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, []);
+  const [reviews, setReviews] = useLocalStorage<Review[]>(STORAGE_KEYS.reviews, []);
   const [adBookings, setAdBookings] = useLocalStorage<AdSlotBooking[]>(
     STORAGE_KEYS.adBookings,
-    SEED_AD_BOOKINGS
+    []
   );
   const [notifications, setNotifications] = useLocalStorage<UserNotification[]>(
     STORAGE_KEYS.notifications,
@@ -88,7 +80,7 @@ export function useJomOrderState() {
   );
   const [currentUserId, setCurrentUserId] = useLocalStorage<string | null>(
     STORAGE_KEYS.currentUserId,
-    'user-ali'
+    null
   );
   const [cartsByStore, setCartsByStore] = useLocalStorage<Record<number, CartMap>>(
     STORAGE_KEYS.carts,
@@ -118,9 +110,22 @@ export function useJomOrderState() {
   );
 
   const [activePage, setActivePage] = useState<ActivePage>('marketplace');
-  const [selectedStoreId, setSelectedStoreId] = useState<number>(SEED_STORES[0].id);
+  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
   const [sellerActiveStoreId, setSellerActiveStoreId] = useState<number | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Clear legacy pre-seeded demo storage keys once on initialization
+  useEffect(() => {
+    try {
+      Object.keys(window.localStorage).forEach((key) => {
+        if (key.startsWith('jomorder_mc_')) {
+          window.localStorage.removeItem(key);
+        }
+      });
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -281,38 +286,6 @@ export function useJomOrderState() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const switchDemoUser = useCallback(
-    (userId: string | null) => {
-      setCurrentUserId(userId);
-      if (!userId) {
-        addToast(getTranslation(language, 'toastGuestMode'), 'info');
-        if (activePage === 'seller-dashboard') {
-          setActivePage('marketplace');
-        }
-        return;
-      }
-      const user = users.find((u) => u.id === userId);
-      if (user) {
-        addToast(
-          `${getTranslation(language, 'toastSwitchedUser')} ${user.full_name} (${user.campus})`,
-          'info'
-        );
-        if (user.role === 'buyer' && activePage === 'seller-dashboard') {
-          setActivePage('marketplace');
-        } else if (user.role === 'seller') {
-          const firstOwned = stores.find((s) => s.owner_id === user.id);
-          if (firstOwned) {
-            setSellerActiveStoreId(firstOwned.id);
-          }
-          // Demo user switch always lands on the marketplace; sellers can
-          // jump to Seller POS from the navbar / hero CTA.
-          setActivePage('marketplace');
-        }
-      }
-    },
-    [users, stores, activePage, language, setCurrentUserId, addToast]
-  );
-
   const signIn = useCallback(
     (email: string, password: string): { ok: boolean; error?: string; user?: UserProfile } => {
       const normalized = email.trim().toLowerCase();
@@ -439,6 +412,9 @@ export function useJomOrderState() {
       pickupSpot: string;
       items: OrderItem[];
       paymentProofUrl: string;
+      paymentMethod?: PaymentMethod;
+      paymentRef?: string;
+      paymentSummary?: string;
     }): Order => {
       const buyerId = currentUser ? currentUser.id : 'guest';
       const result = placeOrderTransition({
@@ -742,7 +718,6 @@ export function useJomOrderState() {
       store_name: string;
       campus: string;
       vendor_type: VendorType;
-      category: StoreCategory;
       seller_phone: string;
       tagline: string;
       announcement: string;
@@ -773,7 +748,6 @@ export function useJomOrderState() {
         seller_phone: normalizeMalaysianPhone(input.seller_phone),
         campus: resolvedCampus,
         vendor_type: input.vendor_type,
-        category: input.category,
         tagline: input.tagline.trim() || 'Direct campus self-pickup with instant DuitNow QR.',
         announcement: input.announcement.trim(),
         pickup_locations: resolvedPickups,
@@ -1112,70 +1086,6 @@ export function useJomOrderState() {
     [products, language, setProducts, addToast]
   );
 
-  // Judge Guided Tour helpers
-  const startExpressCheckoutTour = useCallback(() => {
-    setCurrentUserId(null); // Guest buyer mode
-    setSelectedStoreId(1); // Chloe's Fresh Matcha & Bakes (UM)
-    setCartsByStore((prev) => ({
-      ...prev,
-      1: {
-        101: 1,
-        102: 1,
-      },
-    }));
-    setCartNotesByStore((prev) => ({
-      ...prev,
-      1: {
-        101: 'Less sweet please',
-      },
-    }));
-    setActivePage('storefront');
-    addToast(getTranslation(language, 'toastTourExpressCheckout'), 'info');
-  }, [language, setCurrentUserId, setCartsByStore, setCartNotesByStore, addToast]);
-
-  const resetDemoData = useCallback(() => {
-    try {
-      Object.keys(window.localStorage).forEach((key) => {
-        if (key.startsWith('jomorder_')) {
-          window.localStorage.removeItem(key);
-        }
-      });
-    } catch {
-      // Ignore storage removal errors
-    }
-    setUsers(SEED_USERS);
-    setStores(SEED_STORES);
-    setProducts(SEED_PRODUCTS);
-    setOrders(SEED_ORDERS);
-    setReviews(SEED_REVIEWS);
-    setAdBookings(SEED_AD_BOOKINGS);
-    setNotifications([]); // hard reset on demo reset
-    setCurrentUserId('user-ali');
-    setCartsByStore({});
-    setCartNotesByStore({});
-    setPrepCheckedIds({});
-    setGuestOrderIds([]);
-    setCustomUniversities([]);
-    setSelectedCampus('All');
-    setActivePage('marketplace');
-    addToast(getTranslation(language, 'toastDemoRestored'), 'info');
-  }, [
-    language,
-    setUsers,
-    setStores,
-    setProducts,
-    setOrders,
-    setReviews,
-    setCurrentUserId,
-    setCartsByStore,
-    setCartNotesByStore,
-    setPrepCheckedIds,
-    setGuestOrderIds,
-    setCustomUniversities,
-    setSelectedCampus,
-    addToast,
-  ]);
-
   return {
     users,
     stores,
@@ -1207,7 +1117,6 @@ export function useJomOrderState() {
     addToast,
     visitStore,
     navigateTo,
-    switchDemoUser,
     signIn,
     registerPendingUser,
     verifyUserOtp,
@@ -1223,7 +1132,6 @@ export function useJomOrderState() {
     autoVerifyAndConfirmOrder,
     batchVerifyAllPending,
     batchMarkAllReady,
-    startExpressCheckoutTour,
     togglePrepItem,
     submitReview,
     updateReview,
@@ -1248,6 +1156,5 @@ export function useJomOrderState() {
     updateProduct,
     changeProductStock,
     deleteProduct,
-    resetDemoData,
   };
 }

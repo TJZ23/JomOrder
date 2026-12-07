@@ -2,6 +2,7 @@ import {
   Check,
   Clock,
   Copy,
+  ExternalLink,
   Link2,
   MapPin,
   MessageCircle,
@@ -14,7 +15,7 @@ import {
 import { useEffect, useState } from 'react';
 import { getTranslation } from '../data/i18n';
 import type { Language, Order, Product, Store } from '../types/jomorder';
-import { buildTelegramChannelText, buildWhatsAppBroadcastText } from '../utils/commerce';
+import { buildGoogleMapsSearchUrl, buildTelegramChannelText, buildWhatsAppBroadcastText } from '../utils/commerce';
 
 interface ShareShopModalProps {
   isOpen: boolean;
@@ -283,7 +284,18 @@ export function ShareShopModal({
                       </div>
                       <div className="flex items-center justify-center sm:justify-start gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-                        <span>{store.pickup_locations[0] ?? t('selfPickupLabel')}</span>
+                        <a
+                          href={buildGoogleMapsSearchUrl(
+                            store.pickup_locations[0] ?? store.campus,
+                            store.campus
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          <span>{store.pickup_locations[0] ?? t('selfPickupLabel')}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0 opacity-80" aria-hidden="true" />
+                        </a>
                       </div>
                     </div>
                     <div className="pt-1">

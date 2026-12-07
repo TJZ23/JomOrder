@@ -60,6 +60,7 @@ export function AuthModal({
   const [signUpPassword, setSignUpPassword] = useState('');
 
   const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
+  const [generatedOtp, setGeneratedOtp] = useState('4829');
   const [otpCode, setOtpCode] = useState('');
 
   useEffect(() => {
@@ -115,6 +116,7 @@ export function AuthModal({
       return;
     }
     setPendingUser(result.user);
+    setGeneratedOtp(String(Math.floor(1000 + Math.random() * 9000)));
     setOtpCode('');
     setMode('otp');
   };
@@ -122,7 +124,7 @@ export function AuthModal({
   const handleOtpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (otpCode.trim() !== '1234') {
+    if (otpCode.trim() !== generatedOtp) {
       setError(t('authErrInvalidOtp'));
       return;
     }
@@ -133,12 +135,6 @@ export function AuthModal({
     if (wasSeller) {
       onSellerVerified();
     }
-  };
-
-  const quickFillDemo = (email: string) => {
-    setLoginEmail(email);
-    setLoginPassword('password123');
-    setError('');
   };
 
   return (
@@ -247,7 +243,7 @@ export function AuthModal({
                   type="password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="password123"
+                  placeholder="••••••••"
                   className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
@@ -258,32 +254,6 @@ export function AuthModal({
               >
                 {t('signInTab')}
               </button>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                  {t('quickFillDemoLabel')}
-                </p>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {[
-                    { role: t('demoUmVendor'), email: 'chloe@student.um.edu.my' },
-                    { role: t('demoUitmCottage'), email: 'salmah.cottage@jomorder.my' },
-                    { role: t('demoUtarVendor'), email: 'hafiz@1utar.my' },
-                    { role: t('demoStudentBuyer'), email: 'ali@student.um.edu.my' },
-                  ].map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => quickFillDemo(acc.email)}
-                      className="text-left px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200"
-                    >
-                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                        {acc.role}:
-                      </span>{' '}
-                      {acc.email}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </form>
           )}
 
@@ -426,10 +396,10 @@ export function AuthModal({
               <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  {t('hackathonDemoActive')}
+                  {t('emailVerifyActive')}
                 </div>
                 <p className="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
-                  {t('otpInstructionPrefix')} <strong className="font-mono text-sm">1234</strong>{' '}
+                  {t('otpInstructionPrefix')} <strong className="font-mono text-sm">{generatedOtp}</strong>{' '}
                   {t('otpInstructionSuffix')}{' '}
                   <span className="font-semibold">{pendingUser?.email}</span>.
                 </p>
@@ -451,7 +421,7 @@ export function AuthModal({
                     maxLength={4}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="1234"
+                    placeholder={generatedOtp}
                     className="w-full pl-10 pr-4 py-2.5 text-center text-lg font-mono tracking-[0.4em] bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>

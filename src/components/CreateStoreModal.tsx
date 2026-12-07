@@ -1,10 +1,10 @@
-import { AlertCircle, PlusCircle, Sparkles, Store as StoreIcon, Upload, X } from 'lucide-react';
+import { AlertCircle, ExternalLink, MapPin, PlusCircle, Sparkles, Store as StoreIcon, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { getTranslation, translateStoreCategory, translateVendorType } from '../data/i18n';
+import { getTranslation, translateVendorType } from '../data/i18n';
 import { MALAYSIAN_UNIVERSITIES } from '../data/seedData';
 import { generateDuitNowQrDataUrl } from '../data/svgAssets';
-import type { CustomUniversity, Language, Store, StoreCategory, UserProfile, VendorType } from '../types/jomorder';
-import { buildGroupedUniversityOptions, getCampusDefaultPickupSpots } from '../utils/commerce';
+import type { CustomUniversity, Language, Store, UserProfile, VendorType } from '../types/jomorder';
+import { buildGoogleMapsSearchUrl, buildGroupedUniversityOptions, getCampusDefaultPickupSpots } from '../utils/commerce';
 import { FilterDropdown } from './FilterDropdown';
 
 interface CreateStoreModalProps {
@@ -18,7 +18,6 @@ interface CreateStoreModalProps {
     store_name: string;
     campus: string;
     vendor_type: VendorType;
-    category: StoreCategory;
     seller_phone: string;
     tagline: string;
     announcement: string;
@@ -32,13 +31,6 @@ interface CreateStoreModalProps {
   onRequireAuth: () => void;
   onOpenRequestUniversity?: () => void;
 }
-
-const CATEGORIES: StoreCategory[] = [
-  'Campus Bites & Bakes',
-  'Thrift & Vintage',
-  'Crafts & Merch',
-  'Gadgets & Dorm',
-];
 
 export function CreateStoreModal({
   isOpen,
@@ -65,7 +57,6 @@ export function CreateStoreModal({
   const [storeName, setStoreName] = useState('');
   const [selectedCampusOption, setSelectedCampusOption] = useState<string>(safeInitialCampus);
   const [vendorType, setVendorType] = useState<VendorType>('Student Merchant');
-  const [category, setCategory] = useState<StoreCategory>('Campus Bites & Bakes');
   const [sellerPhone, setSellerPhone] = useState(currentUser?.phone ?? '60123456789');
   const [tagline, setTagline] = useState('');
   const [announcement, setAnnouncement] = useState('');
@@ -154,7 +145,6 @@ export function CreateStoreModal({
       store_name: storeName,
       campus: resolvedCampus,
       vendor_type: vendorType,
-      category,
       seller_phone: sellerPhone,
       tagline: tagline.trim() || t('createStoreSub'),
       announcement: announcement.trim() || t('statusSelfPickupOpen'),
@@ -295,25 +285,6 @@ export function CreateStoreModal({
             </div>
 
             <div>
-              <label htmlFor="create-store-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {t('categoryLabel')}
-              </label>
-              <FilterDropdown
-                id="create-store-category"
-                label={t('categoryLabel')}
-                variant="form"
-                value={category}
-                onChange={(val) => setCategory(val as StoreCategory)}
-                options={CATEGORIES.map((cat) => ({
-                  value: cat,
-                  label: translateStoreCategory(language, cat),
-                }))}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
               <label htmlFor="create-store-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t('buyerPhoneLabel')}
               </label>
@@ -323,6 +294,22 @@ export function CreateStoreModal({
                 value={sellerPhone}
                 onChange={(e) => setSellerPhone(e.target.value)}
                 placeholder="60123456789"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label htmlFor="create-store-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {t('createStoreShortTaglineLabel')}
+              </label>
+              <input
+                id="create-store-tagline"
+                type="text"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder={t('createStoreTaglinePlaceholder')}
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
@@ -341,20 +328,6 @@ export function CreateStoreModal({
                 className="w-full px-3.5 py-2 text-sm font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="create-store-tagline" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t('createStoreShortTaglineLabel')}
-            </label>
-            <input
-              id="create-store-tagline"
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder={t('createStoreTaglinePlaceholder')}
-              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
           </div>
 
           <div>
@@ -386,6 +359,27 @@ export function CreateStoreModal({
               placeholder={undefined}
               className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
+            {pickupLocationsText.trim() && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {pickupLocationsText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((spot) => (
+                    <a
+                      key={spot}
+                      href={buildGoogleMapsSearchUrl(spot, selectedCampusOption)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors"
+                    >
+                      <MapPin className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                      <span>{spot}</span>
+                      <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                    </a>
+                  ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

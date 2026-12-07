@@ -1,9 +1,11 @@
-import { Check, Crown, Sparkles, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, Crown, QrCode, Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { getLocalizedSubscriptionPlan, getTranslation } from '../data/i18n';
 import { SUBSCRIPTION_PLANS } from '../data/seedData';
-import type { Language, ProPlan, Store } from '../types/jomorder';
+import { generateDuitNowQrDataUrl } from '../data/svgAssets';
+import type { Language, PaymentMethod, ProPlan, Store } from '../types/jomorder';
 import { formatRM } from '../utils/commerce';
+import { PaymentGatewaySection, type VerifiedPaymentResult } from './PaymentGatewaySection';
 
 interface ProUpgradeModalProps {
   isOpen: boolean;
@@ -13,9 +15,18 @@ interface ProUpgradeModalProps {
   onUpgradePlan: (storeId: number, planName: string, planId: ProPlan) => void;
   onUpgradeUserPlan: (userId: string, planName: string, planId: ProPlan) => void;
   onOpenCreateStore: () => void;
+  onNotify?: (text: string, type?: 'success' | 'info' | 'warning') => void;
   currentUserId?: string | null;
   currentUserHasPro?: boolean;
   currentUserProPlan?: ProPlan | null;
+}
+
+interface SelectedProCheckoutPlan {
+  id: ProPlan;
+  name: string;
+  price_rm: number;
+  billing_period: 'monthly' | 'annual';
+  targetType: 'store' | 'user';
 }
 
 export function ProUpgradeModal({
@@ -26,11 +37,31 @@ export function ProUpgradeModal({
   onUpgradePlan,
   onUpgradeUserPlan,
   onOpenCreateStore,
+  onNotify,
   currentUserId = null,
-  currentUserHasPro = false,
   currentUserProPlan = null,
 }: ProUpgradeModalProps) {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(language, key);
+
+  const [checkoutPlan, setCheckoutPlan] = useState<SelectedProCheckoutPlan | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const [verifiedPayment, setVerifiedPayment] = useState<VerifiedPaymentResult | null>(null);
+  const [paymentError, setPaymentError] = useState('');
+  const [activatedSummary, setActivatedSummary] = useState<{
+    planName: string;
+    amountRm: number;
+    ref: string;
+    summary: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setCheckoutPlan(null);
+    setVerifiedPayment(null);
+    setPaymentError('');
+    setActivatedSummary(null);
+    setPaymentMethod('card');
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -42,6 +73,32 @@ export function ProUpgradeModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const platformQrUrl = generateDuitNowQrDataUrl('JomOrder Pro Billing', 'MY-JOMORDER-PRO');
+
+  const handleConfirmProPayment = () => {
+    if (!checkoutPlan) return;
+    setPaymentError('');
+    if (!verifiedPayment?.proofUrl) {
+      setPaymentError(
+        paymentMethod === 'ewallet' ? t('errNeedReceipt') : t('errCompletePaymentFirst')
+      );
+      return;
+    }
+
+    if (checkoutPlan.targetType === 'store' && activeStore) {
+      onUpgradePlan(activeStore.id, checkoutPlan.name, checkoutPlan.id);
+    } else if (checkoutPlan.targetType === 'user' && currentUserId) {
+      onUpgradeUserPlan(currentUserId, checkoutPlan.name, checkoutPlan.id);
+    }
+
+    setActivatedSummary({
+      planName: checkoutPlan.name,
+      amountRm: checkoutPlan.price_rm,
+      ref: verifiedPayment.reference,
+      summary: verifiedPayment.summary,
+    });
+  };
 
   return (
     <div
@@ -88,6 +145,154 @@ export function ProUpgradeModal({
         </div>
 
         <div className="p-6 space-y-6">
+          {activatedSummary ? (
+            <div className="py-6 text-center space-y-5 max-w-md mx-auto">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 mx-auto flex items-center justify-center">
+                <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                  {t('proActivatedSuccessTitle')}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t('proActivatedSuccessDesc')}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 text-xs text-left space-y-2">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">{activatedSummary.planName}</span>
+                  <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
+                    {formatRM(activatedSummary.amountRm)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">{t('paymentMethodStep')}</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {activatedSummary.summary}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">{t('paymentVerifiedRefPrefix')}</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                    {activatedSummary.ref}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-3 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold"
+              >
+                {t('closeBtn')}
+              </button>
+            </div>
+          ) : checkoutPlan ? (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckoutPlan(null);
+                    setVerifiedPayment(null);
+                    setPaymentError('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('proBackToPlansBtn')}
+                </button>
+                <span className="text-xs font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                  <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('proCheckoutTitle')}
+                </span>
+              </div>
+
+              <div className="rounded-2xl bg-gradient-to-r from-emerald-950 to-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3 border border-emerald-700">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                    {checkoutPlan.name}
+                  </div>
+                  <div className="text-xs text-emerald-100 mt-0.5">
+                    {activeStore ? activeStore.store_name : t('proModalDefaultSub')}
+                  </div>
+                  <div className="text-[11px] text-emerald-200/80 mt-0.5">
+                    {t('proCheckoutSub')}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-2xl font-extrabold text-amber-300 tabular-nums">
+                    {formatRM(checkoutPlan.price_rm)}
+                  </div>
+                  <div className="text-[11px] text-emerald-200">
+                    {checkoutPlan.billing_period === 'monthly' ? t('proPerMonth') : t('proPerYear')}
+                  </div>
+                </div>
+              </div>
+
+              {paymentError && (
+                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+                  <span>{paymentError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {paymentMethod === 'ewallet' && (
+                  <div className="lg:col-span-4 rounded-2xl border-2 border-rose-500 bg-gradient-to-b from-rose-50/80 dark:from-rose-950/40 to-white dark:to-slate-900 p-4 flex flex-col items-center text-center gap-2.5">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">
+                      <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                      DuitNow QR
+                    </div>
+                    <img
+                      src={platformQrUrl}
+                      alt="JomOrder Pro DuitNow QR"
+                      className="w-36 h-40 object-contain rounded-xl bg-white p-1.5 border border-rose-100"
+                    />
+                    <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      Maybank 514088009911 · JomOrder Sdn Bhd
+                    </div>
+                  </div>
+                )}
+                <div className={paymentMethod === 'ewallet' ? 'lg:col-span-8' : 'lg:col-span-12'}>
+                  <PaymentGatewaySection
+                    idPrefix="pro"
+                    amountRm={checkoutPlan.price_rm}
+                    recipientName="JomOrder Pro"
+                    bankDetails="Maybank 514088009911 - JomOrder Sdn Bhd"
+                    language={language}
+                    activeMethod={paymentMethod}
+                    onMethodChange={setPaymentMethod}
+                    verifiedPayment={verifiedPayment}
+                    onPaymentVerified={setVerifiedPayment}
+                    onNotify={(msg, type) => onNotify?.(msg, type)}
+                    onError={setPaymentError}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckoutPlan(null);
+                    setVerifiedPayment(null);
+                    setPaymentError('');
+                  }}
+                  className="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                >
+                  {t('proBackToPlansBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmProPayment}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-all active:scale-95 shadow-sm"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  {t('proPayAndActivateBtn')} · {formatRM(checkoutPlan.price_rm)}
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {SUBSCRIPTION_PLANS.map((plan) => {
               const isAnnual = plan.id === 'pro_annual';
@@ -198,8 +403,16 @@ export function ProUpgradeModal({
                           <button
                             type="button"
                             onClick={() => {
-                              onUpgradeUserPlan(currentUserId, localizedPlan.name, plan.id as ProPlan);
-                              onClose();
+                              setPaymentError('');
+                              setVerifiedPayment(null);
+                              setCheckoutPlan({
+                                id: plan.id as ProPlan,
+                                name: localizedPlan.name,
+                                price_rm: plan.price_rm,
+                                billing_period:
+                                  plan.billing_period === 'annual' ? 'annual' : 'monthly',
+                                targetType: 'user',
+                              });
                             }}
                             className={`w-full py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
                               isAnnual
@@ -209,9 +422,8 @@ export function ProUpgradeModal({
                           >
                             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                             {t('proActivatePrefix')}{' '}
-                            {plan.billing_period === 'monthly'
-                              ? `RM 12${t('proPerMonth')}`
-                              : `RM 99${t('proPerYear')}`}
+                            {formatRM(plan.price_rm)}
+                            {periodSuffix}
                           </button>
                         )
                       ) : (
@@ -235,8 +447,16 @@ export function ProUpgradeModal({
                       <button
                         type="button"
                         onClick={() => {
-                          onUpgradePlan(activeStore.id, localizedPlan.name, plan.id as ProPlan);
-                          onClose();
+                          setPaymentError('');
+                          setVerifiedPayment(null);
+                          setCheckoutPlan({
+                            id: plan.id as ProPlan,
+                            name: localizedPlan.name,
+                            price_rm: plan.price_rm,
+                            billing_period:
+                              plan.billing_period === 'annual' ? 'annual' : 'monthly',
+                            targetType: 'store',
+                          });
                         }}
                         className={`w-full py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
                           isAnnual
@@ -246,9 +466,8 @@ export function ProUpgradeModal({
                       >
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                         {t('proActivatePrefix')}{' '}
-                        {plan.billing_period === 'monthly'
-                          ? `RM 12${t('proPerMonth')}`
-                          : `RM 99${t('proPerYear')}`}
+                        {formatRM(plan.price_rm)}
+                        {periodSuffix}
                       </button>
                     )}
                   </div>
@@ -256,6 +475,7 @@ export function ProUpgradeModal({
               );
             })}
           </div>
+          )}
         </div>
       </div>
     </div>

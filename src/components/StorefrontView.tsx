@@ -7,6 +7,7 @@ import {
   Clock,
   Coffee,
   Crown,
+  ExternalLink,
   MapPin,
   Minus,
   MoonStar,
@@ -26,6 +27,7 @@ import {
 import type { CartMap, CartNotesMap, Language, Order, Product, Review, Store, StoreStatus } from '../types/jomorder';
 import {
   DAYS_SUN_TO_SAT,
+  buildGoogleMapsSearchUrl,
   computeCartSummary,
   computeDynamicQueueEta,
   formatBreakReturnLabel,
@@ -270,9 +272,20 @@ export function StorefrontView({
                     <MapPin className="w-3 h-3 text-amber-300" aria-hidden="true" />
                     {t('pickupSpotsTitle')}
                   </div>
-                  <ul className="space-y-0.5 text-emerald-50 font-medium">
+                  <ul className="space-y-1 text-emerald-50 font-medium">
                     {resolveStorePickupLocations(store).map((loc) => (
-                      <li key={loc}>• {loc}</li>
+                      <li key={loc} className="flex flex-wrap items-center gap-2">
+                        <span>• {loc}</span>
+                        <a
+                          href={buildGoogleMapsSearchUrl(loc, store.campus)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[10px] font-bold text-amber-200 transition-colors"
+                        >
+                          {t('viewOnGoogleMaps')}
+                          <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                        </a>
+                      </li>
                     ))}
                   </ul>
                 </div>

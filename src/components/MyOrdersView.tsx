@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  ExternalLink,
   History,
   MapPin,
   MessageCircle,
@@ -19,6 +20,7 @@ import { getTranslation, translateEstimatedPickup, translateOrderStatus } from '
 import type { Language, Order, OrderStatus, Review, Store, UserProfile } from '../types/jomorder';
 import {
   buildBuyerOrderWhatsAppMessage,
+  buildGoogleMapsSearchUrl,
   buildWhatsAppUrl,
   formatOrderTimestamp,
   formatRM,
@@ -311,9 +313,21 @@ export function MyOrdersView({
                 {isReadyForPickup && (
                   <div className="mx-5 mt-4 p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border-2 border-amber-300 dark:border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="text-xs text-amber-950 dark:text-amber-200">
-                      <div className="font-extrabold flex items-center gap-1.5">
+                      <div className="font-extrabold flex flex-wrap items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        {t('readyAtPrefix')} {order.pickup_spot}
+                        <span>{t('readyAtPrefix')} {order.pickup_spot}</span>
+                        <a
+                          href={buildGoogleMapsSearchUrl(
+                            order.pickup_spot,
+                            stores.find((s) => s.id === order.store_id)?.campus
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-200/70 dark:bg-amber-500/25 hover:bg-amber-300/80 text-[10px] font-bold text-amber-950 dark:text-amber-200 transition-colors"
+                        >
+                          {t('viewOnGoogleMaps')}
+                          <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                        </a>
                       </div>
                       <div>{t('doubleTapWarning')}</div>
                     </div>
@@ -411,9 +425,21 @@ export function MyOrdersView({
                         <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           {t('selfPickupLocationLabel')}
                         </div>
-                        <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <div className="font-semibold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                          {order.pickup_spot}
+                          <span>{order.pickup_spot}</span>
+                          <a
+                            href={buildGoogleMapsSearchUrl(
+                              order.pickup_spot,
+                              stores.find((s) => s.id === order.store_id)?.campus
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 transition-colors"
+                          >
+                            {t('viewOnGoogleMaps')}
+                            <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                          </a>
                         </div>
                         <div className="text-slate-600 dark:text-slate-300">
                           {t('buyerPrefix')} {order.buyer_name} (+{order.buyer_phone})
@@ -546,9 +572,21 @@ export function MyOrdersView({
                           ))}
                         </div>
                         <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                          <div className="flex items-center gap-1.5 font-semibold">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold">
                             <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                            {order.pickup_spot}
+                            <span>{order.pickup_spot}</span>
+                            <a
+                              href={buildGoogleMapsSearchUrl(
+                                order.pickup_spot,
+                                stores.find((s) => s.id === order.store_id)?.campus
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                            >
+                              {t('viewOnGoogleMaps')}
+                              <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                            </a>
                           </div>
                           <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                             {formatRM(order.total_price)}
