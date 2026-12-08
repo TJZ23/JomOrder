@@ -42,7 +42,7 @@ import {
   updateOrderStatusTransition,
 } from '../utils/commerce';
 import { createClient } from '../utils/supabase/client';
-import { useLocalStorage } from './useLocalStorage';
+import { useSupabaseData } from './useSupabaseData';
 
 const supabase = createClient();
 
@@ -65,46 +65,51 @@ const STORAGE_KEYS = {
 };
 
 export function useJomOrderState() {
-  const [users, setUsers] = useLocalStorage<UserProfile[]>(STORAGE_KEYS.users, []);
-  const [stores, setStores] = useLocalStorage<Store[]>(STORAGE_KEYS.stores, []);
-  const [products, setProducts] = useLocalStorage<Product[]>(STORAGE_KEYS.products, []);
-  const [orders, setOrders] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, []);
-  const [reviews, setReviews] = useLocalStorage<Review[]>(STORAGE_KEYS.reviews, []);
-  const [adBookings, setAdBookings] = useLocalStorage<AdSlotBooking[]>(
-    STORAGE_KEYS.adBookings,
-    []
-  );
-  const [notifications, setNotifications] = useLocalStorage<UserNotification[]>(
-    STORAGE_KEYS.notifications,
-    []
-  );
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [cartsByStore, setCartsByStore] = useLocalStorage<Record<number, CartMap>>(
-    STORAGE_KEYS.carts,
-    {}
-  );
-  const [cartNotesByStore, setCartNotesByStore] = useLocalStorage<Record<number, CartNotesMap>>(
-    STORAGE_KEYS.cartNotes,
-    {}
-  );
-  const [prepCheckedIds, setPrepCheckedIds] = useLocalStorage<Record<string, boolean>>(
-    STORAGE_KEYS.prepChecked,
-    {}
-  );
-  const [guestOrderIds, setGuestOrderIds] = useLocalStorage<number[]>(
-    STORAGE_KEYS.guestOrderIds,
-    []
-  );
-  const [language, setLanguage] = useLocalStorage<Language>(STORAGE_KEYS.language, 'en');
-  const [theme, setTheme] = useLocalStorage<ThemeMode>(STORAGE_KEYS.theme, 'light');
-  const [selectedCampus, setSelectedCampus] = useLocalStorage<string>(
-    STORAGE_KEYS.selectedCampus,
-    'All'
-  );
-  const [customUniversities, setCustomUniversities] = useLocalStorage<CustomUniversity[]>(
-    STORAGE_KEYS.customUniversities,
-    []
-  );
+  const cloud = useSupabaseData(currentUserId);
+
+  const {
+    setUsers,
+    setStores,
+    setProducts,
+    setOrders,
+    setReviews,
+    setAdBookings,
+    setNotifications,
+    setCustomUniversities,
+    setCartsByStore,
+    setCartNotesByStore,
+    setPrepCheckedIds,
+    setGuestOrderIds,
+  } = cloud;
+
+  const users = cloud.data.users;
+  const stores = cloud.data.stores;
+  const products = cloud.data.products;
+  const orders = cloud.data.orders;
+  const reviews = cloud.data.reviews;
+  const adBookings = cloud.data.adBookings;
+  const notifications = cloud.data.notifications;
+  const customUniversities = cloud.data.customUniversities;
+
+  const prefs = cloud.data.prefs;
+  const cartsByStore = prefs?.carts ?? {};
+  const cartNotesByStore = prefs?.cartNotes ?? {};
+  const prepCheckedIds = prefs?.prepChecked ?? {};
+  const guestOrderIds = prefs?.guestOrderIds ?? [];
+  const [languageState, setLanguageState] = useState<Language>('en');
+  const language = languageState;
+  const setLanguage = useCallback((lang: Language) => {
+    setLanguageState(lang);
+    cloud.setPrefsField('language', lang);
+  }, []);
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [selectedCampusState, setSelectedCampusState] = useState<string>('All');
+  const selectedCampus = selectedCampusState;
+  const setSelectedCampus = useCallback((campus: string) => {
+    setSelectedCampusState(campus);
+    cloud.setPrefsField('selectedCampus', campus);
+  }, []);
 
   const [activePage, setActivePage] = useState<ActivePage>('marketplace');
   const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
@@ -181,9 +186,28 @@ export function useJomOrderState() {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
+  // Restore per-user prefs (language/theme/campus) from cloud once loaded
+  useEffect(() => {
+    if (!prefs) return;
+    if (prefs.language === 'en' || prefs.language === 'bm' || prefs.language === 'zh') {
+      setLanguageState(prefs.language);
+    }
+    if (prefs.theme === 'dark' || prefs.theme === 'light') {
+      setTheme(prefs.theme);
+    }
+    if (prefs.selectedCampus) {
+      setSelectedCampusState(prefs.selectedCampus);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud.data.prefs !== undefined && prefs !== null]);
+
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, [setTheme]);
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      cloud.setPrefsField('theme', next);
+      return next;
+    });
+  }, []);
 
   const addToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -223,6 +247,18 @@ export function useJomOrderState() {
         return existing
           ? previous.map((user) => (user.id === profile.id ? { ...user, ...profile } : user))
           : [...previous, profile];
+      });
+      // Persist profile to Supabase (RLS: own row only)
+      void supabase.from('profiles').upsert({
+        id: profile.id,
+        email: profile.email,
+        full_name: profile.full_name,
+        phone: profile.phone,
+        role: profile.role,
+        campus: profile.campus,
+        is_verified: profile.is_verified,
+        is_student: profile.is_student,
+        created_at: profile.created_at,
       });
       setCurrentUserId(profile.id);
       return profile;
@@ -1117,6 +1153,8 @@ export function useJomOrderState() {
   );
 
   return {
+    isLoading: cloud.isLoading,
+    loadError: cloud.loadError,
     users,
     stores,
     products,

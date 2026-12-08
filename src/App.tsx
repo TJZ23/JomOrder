@@ -84,6 +84,8 @@ export default function App() {
     updateProduct,
     changeProductStock,
     deleteProduct,
+    isLoading,
+    loadError,
   } = useJomOrderState();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);

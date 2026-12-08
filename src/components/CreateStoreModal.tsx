@@ -137,10 +137,8 @@ export function CreateStoreModal({
       setError(t('createStoreErrSpot'));
       return;
     }
-    if (!qrUrl) {
-      setError(t('createStoreErrQr'));
-      return;
-    }
+
+    const resolvedQr = qrUrl || 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
     const parsedPrep = Math.max(2, Number.parseInt(basePrepMinutes, 10) || 8);
 
@@ -154,7 +152,7 @@ export function CreateStoreModal({
       pickup_locations: pickupLocations,
       base_prep_time_minutes: parsedPrep,
       bank_details: bankDetails,
-      duitnow_qr_url: qrUrl,
+      duitnow_qr_url: resolvedQr,
       instagram_handle: instagramHandle.trim() || undefined,
       telegram_handle: telegramHandle.trim() || undefined,
     });
